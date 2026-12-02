@@ -2,13 +2,15 @@
 
 Tài liệu này là "luật chơi" chung cho mọi endpoint. Code nền trong `src/` đã cài sẵn các quy ước này — phần dưới mô tả cách dùng. Muốn đổi quy ước nào thì thống nhất với team và sửa tài liệu này trước.
 
+Nghiệp vụ (cái gì được phép, cái gì không) nằm ở [`docs/BUSINESS_RULES.md`](../../docs/BUSINESS_RULES.md); những gì frontend cần nằm ở [`docs/API_INTEGRATION_NOTES.md`](../../docs/API_INTEGRATION_NOTES.md). Tài liệu này chốt **hình dạng** của API; mục 9 ghi rõ chỗ nào khác đề xuất của frontend và vì sao.
+
 ## 1. URL
 
-- Mọi endpoint nằm dưới prefix **`/api/v1`**.
-- Tài nguyên dùng **danh từ số nhiều, kebab-case**: `/products`, `/warehouses`, `/stock-movements`.
+- Mọi endpoint nằm dưới prefix **`/api/v1`** (frontend đặt `baseURL` của axios là `http://127.0.0.1:8000/api/v1`).
+- Tài nguyên dùng **danh từ số nhiều, kebab-case**: `/products`, `/goods-receipts`, `/stock-issues`.
 - Lấy một bản ghi theo id: `/products/{product_id}`.
-- Tài nguyên con: `/warehouses/{warehouse_id}/locations`.
-- Hành động không phải CRUD: động từ đặt sau tài nguyên, dùng `POST`: `POST /stock-transfers/{transfer_id}/approve`.
+- Tài nguyên con: `/inventory/{product_id}/movements`.
+- Hành động không phải CRUD: động từ đặt sau tài nguyên, dùng `POST`: `POST /goods-receipts/{receipt_id}/confirm`, `POST /products/{product_id}/deactivate`.
 - Không có dấu `/` ở cuối URL.
 
 ## 2. HTTP method & status code
@@ -20,7 +22,10 @@ Tài liệu này là "luật chơi" chung cho mọi endpoint. Code nền trong `
 | Tạo mới | `POST /products` | `201` + bản ghi vừa tạo |
 | Cập nhật một phần | `PATCH /products/{id}` | `200` + bản ghi sau khi sửa |
 | Thay thế toàn bộ | `PUT /products/{id}` | `200` (chỉ dùng khi thật sự cần) |
+| Hành động (xác nhận, ngừng dùng…) | `POST /goods-receipts/{id}/confirm` | `200` + bản ghi sau khi đổi trạng thái |
 | Xoá | `DELETE /products/{id}` | `204`, không có body |
+
+Dữ liệu đã có lịch sử giao dịch (sản phẩm, nhà cung cấp…) và chứng từ đã xác nhận **không được xoá** (BR-02, BR-08): dùng `POST .../deactivate` hoặc tạo phiếu điều chỉnh thay vì `DELETE`.
 
 | Lỗi | Status | `code` |
 |---|---|---|
@@ -42,28 +47,48 @@ Tài liệu này là "luật chơi" chung cho mọi endpoint. Code nền trong `
 
 ## 4. Phân trang, lọc, sắp xếp
 
-Query param: `?page=1&size=20` (mặc định `page=1`, `size=20`, tối đa `size=100`).
+Query param chung cho mọi endpoint danh sách (theo đề xuất của frontend):
+
+| Param | Ý nghĩa | Mặc định |
+|---|---|---|
+| `page` | Trang, bắt đầu từ 1 | `1` |
+| `limit` | Số dòng mỗi trang, tối đa `100` | `20` |
+| `search` | Tìm kiếm tự do | — |
+| `sort_by` | Field để sắp xếp; mỗi module tự liệt kê các field cho phép | tuỳ module |
+| `sort_order` | `asc` hoặc `desc` | tuỳ module |
+| Lọc | Trùng tên field: `category_id`, `warehouse_id`, `status`, `date_from`, `date_to`… | — |
+
+Ví dụ: `GET /api/v1/products?search=mouse&category_id=2&page=1&limit=10&sort_by=name&sort_order=asc`
 
 Response của mọi endpoint danh sách:
 
 ```json
-{ "items": [ ... ], "total": 135, "page": 1, "size": 20 }
+{ "items": [ ... ], "total": 135, "page": 1, "limit": 10, "total_pages": 14 }
 ```
 
-Dùng sẵn trong code:
+Dùng sẵn trong code — `Pagination` đọc `page`/`limit`, `Page.create(...)` tự tính `total_pages` và nhận thẳng ORM object:
 
 ```python
-from warehouse_inventory_backend.common.schemas import Page, Pagination
+from typing import Literal
+
+from warehouse_inventory_backend.common.schemas import Page, Pagination, SortOrder
+
+ProductSortField = Literal["name", "sku", "created_at"]
 
 
 @router.get("", response_model=Page[ProductRead])
-def list_products(db: DbSession, pagination: Pagination) -> Page[ProductRead]:
-    # dùng pagination.page, pagination.size, pagination.offset
-    ...
+def list_products(
+    db: DbSession,
+    pagination: Pagination,
+    search: str | None = None,
+    sort_by: ProductSortField = "created_at",
+    sort_order: SortOrder = SortOrder.DESC,
+) -> Page[ProductRead]:
+    items, total = service.list_products(db, pagination, search, sort_by, sort_order)
+    return Page[ProductRead].create(items, total, pagination)
 ```
 
-Lọc: query param trùng tên field (`?warehouse_id=3&status=active`), tìm kiếm tự do dùng `?search=`.
-Sắp xếp: `?sort=created_at` (tăng dần), `?sort=-created_at` (giảm dần).
+Khai báo `sort_by` bằng `Literal[...]` để chỉ nhận đúng các field cho phép; giá trị khác tự động bị trả `422`.
 
 ## 5. Format lỗi
 
@@ -81,7 +106,35 @@ Sắp xếp: `?sort=created_at` (tăng dần), `?sort=-created_at` (giảm dần
 
 - `code`: chuỗi IN_HOA cố định, frontend dựa vào đây để xử lý.
 - `message`: câu mô tả cho người đọc (tiếng Anh).
-- `details`: thông tin thêm, có thể `null`. Với lỗi `422`, `details` là danh sách `{ "field", "message", "type" }`.
+- `details`: thông tin thêm, có thể `null`.
+
+**Lỗi `422` (dữ liệu gửi lên sai)** — `details` là danh sách, mỗi phần tử chỉ đúng một ô trên form:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": [
+      {
+        "field": "items.0.quantity",
+        "location": "body",
+        "message": "Input should be greater than 0",
+        "type": "greater_than"
+      }
+    ]
+  }
+}
+```
+
+- `field`: đường dẫn tới field trong JSON gửi lên — dấu chấm cho object lồng nhau, số cho vị trí trong mảng (`items.0.quantity` = dòng hàng đầu tiên).
+- `location`: `body`, `query` hoặc `path`.
+
+**Lỗi nghiệp vụ gắn với một field** (vd. trùng SKU) — ghi `field` trong `details` để frontend tô đỏ đúng ô:
+
+```python
+raise ConflictError("SKU already exists", details={"field": "sku"})
+```
 
 Cách trả lỗi: **raise exception trong `common/exceptions.py`**, không tự dựng `JSONResponse`, không dùng `HTTPException`:
 
@@ -154,8 +207,11 @@ class Product(TimestampMixin, Base):
 ```python
 # modules/products/schemas.py
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+ProductSortField = Literal["name", "sku", "created_at"]
 
 
 class ProductCreate(BaseModel):
@@ -179,9 +235,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from warehouse_inventory_backend.common.exceptions import ConflictError, NotFoundError
-from warehouse_inventory_backend.common.schemas import PageParams
+from warehouse_inventory_backend.common.schemas import PageParams, SortOrder
 from warehouse_inventory_backend.modules.products.models import Product
-from warehouse_inventory_backend.modules.products.schemas import ProductCreate
+from warehouse_inventory_backend.modules.products.schemas import ProductCreate, ProductSortField
 
 
 def get_product(db: Session, product_id: int) -> Product:
@@ -191,15 +247,27 @@ def get_product(db: Session, product_id: int) -> Product:
     return product
 
 
-def list_products(db: Session, params: PageParams) -> tuple[list[Product], int]:
-    total = db.scalar(select(func.count()).select_from(Product)) or 0
-    stmt = select(Product).order_by(Product.id).offset(params.offset).limit(params.size)
+def list_products(
+    db: Session,
+    params: PageParams,
+    search: str | None,
+    sort_by: ProductSortField,
+    sort_order: SortOrder,
+) -> tuple[list[Product], int]:
+    stmt = select(Product)
+    if search:
+        pattern = f"%{search}%"
+        stmt = stmt.where(Product.name.ilike(pattern) | Product.sku.ilike(pattern))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    column = getattr(Product, sort_by)
+    order = column.desc() if sort_order is SortOrder.DESC else column.asc()
+    stmt = stmt.order_by(order, Product.id).offset(params.offset).limit(params.limit)
     return list(db.scalars(stmt)), total
 
 
 def create_product(db: Session, data: ProductCreate) -> Product:
     if db.scalar(select(Product.id).where(Product.sku == data.sku)) is not None:
-        raise ConflictError("SKU already exists", details={"sku": data.sku})
+        raise ConflictError("SKU already exists", details={"field": "sku"})
     product = Product(**data.model_dump())
     db.add(product)
     db.commit()
@@ -211,23 +279,28 @@ def create_product(db: Session, data: ProductCreate) -> Product:
 # modules/products/router.py
 from fastapi import APIRouter, status
 
-from warehouse_inventory_backend.common.schemas import Page, Pagination
+from warehouse_inventory_backend.common.schemas import Page, Pagination, SortOrder
 from warehouse_inventory_backend.core.database import DbSession
 from warehouse_inventory_backend.modules.products import service
-from warehouse_inventory_backend.modules.products.schemas import ProductCreate, ProductRead
+from warehouse_inventory_backend.modules.products.schemas import (
+    ProductCreate,
+    ProductRead,
+    ProductSortField,
+)
 
 router = APIRouter(prefix="/products", tags=["products"])
 
 
 @router.get("", response_model=Page[ProductRead])
-def list_products(db: DbSession, pagination: Pagination) -> Page[ProductRead]:
-    items, total = service.list_products(db, pagination)
-    return Page[ProductRead](
-        items=[ProductRead.model_validate(item) for item in items],
-        total=total,
-        page=pagination.page,
-        size=pagination.size,
-    )
+def list_products(
+    db: DbSession,
+    pagination: Pagination,
+    search: str | None = None,
+    sort_by: ProductSortField = "created_at",
+    sort_order: SortOrder = SortOrder.DESC,
+) -> Page[ProductRead]:
+    items, total = service.list_products(db, pagination, search, sort_by, sort_order)
+    return Page[ProductRead].create(items, total, pagination)
 
 
 @router.get("/{product_id}", response_model=ProductRead)
@@ -262,3 +335,18 @@ def create_product(data: ProductCreate, db: DbSession) -> ProductRead:
 - Có type hint cho mọi hàm.
 - Dependency của FastAPI viết theo kiểu `Annotated` (đã có sẵn `DbSession`, `Pagination`).
 - Cấu hình chỉ đọc qua `get_settings()`, không đọc `os.environ` trực tiếp, không hard-code URL/mật khẩu.
+
+## 9. Khác với đề xuất trong `API_INTEGRATION_NOTES.md`
+
+Frontend ghi các mục này là *Pending (Backend + Frontend)*. Backend chốt như sau; frontend duyệt qua pull request.
+
+| Mục | Frontend đề xuất | Chốt | Lý do |
+|---|---|---|---|
+| Đường dẫn gốc | `/api` | `/api/v1` | Có version để sau này đổi API không làm hỏng bản cũ; frontend chỉ đổi `baseURL` một lần |
+| Thành công | `{ "success": true, "data": ... }` | Trả thẳng dữ liệu | HTTP status đã cho biết thành công hay không; Swagger mô tả đúng từng response |
+| Danh sách | `data` + `pagination{current_page, per_page, total_items, total_pages}` | `{items, total, page, limit, total_pages}` | Đủ thông tin frontend cần, phẳng hơn; query param giữ đúng `page`, `limit`, `sort_by`, `sort_order` |
+| Lỗi | `{ "success": false, "message", "errors": { "sku": "..." } }` | `{ "error": { "code", "message", "details" } }` | Có `code` để phân biệt lỗi (vd. `INSUFFICIENT_STOCK` với `CONFLICT`); lỗi theo field nằm trong `details[].field` |
+| ID trong object | `product_id`, `product_name` | `id`, `name`; khoá ngoại vẫn là `product_id` | Chuẩn REST phổ biến, khỏi lặp tên tài nguyên |
+| Lỗi validate | `422` tuỳ chọn | Luôn `422` cho dữ liệu sai kiểu/thiếu; `400`/`409` cho lỗi nghiệp vụ | Mặc định của FastAPI, nhất quán cho mọi endpoint |
+
+Gợi ý phía frontend: một axios interceptor là đủ — thành công thì dùng `response.data`, lỗi thì đọc `error.response.data.error` (`code`, `message`, `details`).

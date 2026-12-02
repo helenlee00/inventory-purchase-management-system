@@ -1,7 +1,13 @@
-from typing import Annotated, Any
+from collections.abc import Sequence
+from enum import StrEnum
+from math import ceil
+from typing import Annotated, Any, Self
 
 from fastapi import Depends, Query
 from pydantic import BaseModel, Field
+
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
 
 
 class ErrorBody(BaseModel):
@@ -16,29 +22,53 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
-class Page[T](BaseModel):
-    """Shape of every paginated list response."""
+class SortOrder(StrEnum):
+    """Allowed values of the `sort_order` query parameter."""
 
-    items: list[T]
-    total: int
-    page: int
-    size: int
+    ASC = "asc"
+    DESC = "desc"
 
 
 class PageParams(BaseModel):
     page: int
-    size: int
+    limit: int
 
     @property
     def offset(self) -> int:
-        return (self.page - 1) * self.size
+        return (self.page - 1) * self.limit
+
+
+class Page[T](BaseModel):
+    """Shape of every paginated list response."""
+
+    items: list[T]
+    total: int = Field(description="Total number of matching items")
+    page: int
+    limit: int
+    total_pages: int
+
+    @classmethod
+    def create(cls, items: Sequence[Any], total: int, params: PageParams) -> Self:
+        """Build a page; `items` may be ORM objects (read via `from_attributes`)."""
+        return cls.model_validate(
+            {
+                "items": list(items),
+                "total": total,
+                "page": params.page,
+                "limit": params.limit,
+                "total_pages": ceil(total / params.limit) if total else 0,
+            },
+            from_attributes=True,
+        )
 
 
 def get_page_params(
     page: Annotated[int, Query(ge=1, description="1-based page number")] = 1,
-    size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
+    limit: Annotated[
+        int, Query(ge=1, le=MAX_PAGE_SIZE, description="Items per page")
+    ] = DEFAULT_PAGE_SIZE,
 ) -> PageParams:
-    return PageParams(page=page, size=size)
+    return PageParams(page=page, limit=limit)
 
 
 Pagination = Annotated[PageParams, Depends(get_page_params)]

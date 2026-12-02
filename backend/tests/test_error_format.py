@@ -5,11 +5,22 @@ from typing import Annotated
 import pytest
 from fastapi import FastAPI, Query
 from fastapi.testclient import TestClient
+from pydantic import BaseModel, Field
 
 from warehouse_inventory_backend.common.error_handlers import register_exception_handlers
 from warehouse_inventory_backend.common.exceptions import ConflictError, NotFoundError
 from warehouse_inventory_backend.common.schemas import Page, Pagination
 from warehouse_inventory_backend.main import create_app
+
+
+class LineIn(BaseModel):
+    product_id: int
+    quantity: int = Field(gt=0)
+
+
+class ReceiptIn(BaseModel):
+    supplier_id: int
+    items: list[LineIn] = Field(min_length=1)
 
 
 @pytest.fixture
@@ -33,9 +44,13 @@ def error_client() -> TestClient:
     def boom() -> None:
         raise RuntimeError("unexpected")
 
+    @app.post("/receipts")
+    def create_receipt(data: ReceiptIn) -> ReceiptIn:
+        return data
+
     @app.get("/paged")
-    def paged(pagination: Pagination) -> Page[int]:
-        return Page[int](items=[], total=0, page=pagination.page, size=pagination.size)
+    def paged(pagination: Pagination, total: int = 0) -> Page[int]:
+        return Page[int].create(items=[], total=total, params=pagination)
 
     return TestClient(app, raise_server_exceptions=False)
 
@@ -76,7 +91,20 @@ def test_validation_error_lists_fields(error_client: TestClient) -> None:
     assert response.status_code == 422
     body = response.json()["error"]
     assert body["code"] == "VALIDATION_ERROR"
-    assert body["details"][0]["field"] == "query.q"
+    assert body["details"][0]["field"] == "q"
+    assert body["details"][0]["location"] == "query"
+
+
+def test_validation_error_points_to_nested_form_field(error_client: TestClient) -> None:
+    response = error_client.post(
+        "/receipts", json={"supplier_id": 2, "items": [{"product_id": 1, "quantity": 0}]}
+    )
+
+    assert response.status_code == 422
+    detail = response.json()["error"]["details"][0]
+    assert detail["field"] == "items.0.quantity"
+    assert detail["location"] == "body"
+    assert detail["type"] == "greater_than"
 
 
 def test_unhandled_error_hides_internals(error_client: TestClient) -> None:
@@ -109,6 +137,20 @@ def test_real_app_returns_json_for_unhandled_errors() -> None:
 
 
 def test_pagination_defaults_and_limits(error_client: TestClient) -> None:
-    assert error_client.get("/paged").json() == {"items": [], "total": 0, "page": 1, "size": 20}
-    assert error_client.get("/paged", params={"size": 101}).status_code == 422
+    assert error_client.get("/paged").json() == {
+        "items": [],
+        "total": 0,
+        "page": 1,
+        "limit": 20,
+        "total_pages": 0,
+    }
+    assert error_client.get("/paged", params={"limit": 101}).status_code == 422
     assert error_client.get("/paged", params={"page": 0}).status_code == 422
+
+
+def test_pagination_computes_total_pages(error_client: TestClient) -> None:
+    body = error_client.get("/paged", params={"total": 45, "limit": 20, "page": 3}).json()
+
+    assert body["total_pages"] == 3
+    assert body["page"] == 3
+    assert body["limit"] == 20
