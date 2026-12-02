@@ -24,7 +24,9 @@ class Settings(BaseSettings):
 
     api_v1_prefix: str = "/api/v1"
 
-    database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/warehouse_inventory"
+    database_url: str = (
+        "postgresql+psycopg://warehouse_app:doi_mat_khau_nay@localhost:5432/warehouse_inventory"
+    )
 
     # JSON list in the env file, e.g. CORS_ORIGINS=["http://localhost:5173"]
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
