@@ -47,17 +47,25 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     )
 
 
+_REQUEST_LOCATIONS = {"body", "query", "path", "header", "cookie"}
+
+
+def _validation_detail(err: dict[str, Any]) -> dict[str, Any]:
+    """("body", "items", 0, "quantity") -> field "items.0.quantity", location "body"."""
+    loc = list(err.get("loc", ()))
+    location = loc.pop(0) if loc and loc[0] in _REQUEST_LOCATIONS else None
+    return {
+        "field": ".".join(str(part) for part in loc) or None,
+        "location": location,
+        "message": err.get("msg", ""),
+        "type": err.get("type", ""),
+    }
+
+
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    details = [
-        {
-            "field": ".".join(str(part) for part in err.get("loc", ())),
-            "message": err.get("msg", ""),
-            "type": err.get("type", ""),
-        }
-        for err in exc.errors()
-    ]
+    details = [_validation_detail(err) for err in exc.errors()]
     return _error_response(422, "VALIDATION_ERROR", "Request validation failed", details)
 
 
