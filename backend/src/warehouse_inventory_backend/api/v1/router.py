@@ -1,12 +1,16 @@
 from fastapi import APIRouter
 
 from warehouse_inventory_backend.common.schemas import ErrorResponse
+from warehouse_inventory_backend.modules.auth.router import router as auth_router
 from warehouse_inventory_backend.modules.health.router import router as health_router
+from warehouse_inventory_backend.modules.users.router import router as users_router
 
 # Every v1 endpoint documents the shared error shape in OpenAPI.
 api_router = APIRouter(
     responses={
         400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
         404: {"model": ErrorResponse},
         409: {"model": ErrorResponse},
         422: {"model": ErrorResponse},
@@ -16,3 +20,5 @@ api_router = APIRouter(
 
 # Register each feature module's router here.
 api_router.include_router(health_router)
+api_router.include_router(auth_router)
+api_router.include_router(users_router)
