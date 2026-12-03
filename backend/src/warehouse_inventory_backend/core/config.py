@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # <project root>/.env, resolved from this file (src/warehouse_inventory_backend/core/config.py)
@@ -30,6 +31,12 @@ class Settings(BaseSettings):
 
     # JSON list in the env file, e.g. CORS_ORIGINS=["http://localhost:5173"]
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+
+    # Auth (JWT). No defaulton purpose: vevery machine generates its own secret
+    # (see README). Anyone holding this value can forge login tokens.
+    jwt_secret_key: str = Field(min_length=32)
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = Field(default=30, ge=1)  # NFR-011
 
 
 @lru_cache
