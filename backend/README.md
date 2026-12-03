@@ -44,15 +44,30 @@ Hai lệnh phải chạy riêng — chạy chung sẽ báo lỗi *"CREATE DATABA
 cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 ```
 
-Mở `.env`, thay `doi_mat_khau_nay` trong `DATABASE_URL` bằng mật khẩu vừa đặt. Mật khẩu có ký tự đặc biệt thì phải mã hoá: `@` → `%40`, `#` → `%23`, `:` → `%3A`, `/` → `%2F`. **Không commit file `.env`.**
+Mở `.env` và sửa 2 chỗ. **Không commit file `.env`.**
 
-**4. Kiểm tra kết nối**
+- `DATABASE_URL`: thay `doi_mat_khau_nay` bằng mật khẩu vừa đặt. Mật khẩu có ký tự đặc biệt thì phải mã hoá: `@` → `%40`, `#` → `%23`, `:` → `%3A`, `/` → `%2F`.
+- `JWT_SECRET_KEY` (khoá ký token đăng nhập, bắt buộc): sinh một chuỗi ngẫu nhiên rồi dán vào. Mỗi máy một chuỗi riêng, không chia sẻ.
+
+  ```bash
+  uv run python -c "import secrets; print(secrets.token_urlsafe(32))"
+  ```
+
+**4. Tạo bảng và dữ liệu nền**
 
 ```bash
 uv run alembic upgrade head
 ```
 
-Thấy `Context impl PostgresqlImpl` và không có lỗi là được. Báo `password authentication failed` nghĩa là mật khẩu trong `.env` không khớp với mật khẩu đã đặt ở bước 2.
+Lệnh này tạo các bảng và 3 vai trò (WH, MGR, ADM) cùng các quyền. Thấy `Running upgrade ...` và không có lỗi là được. Báo `password authentication failed` nghĩa là mật khẩu trong `.env` không khớp với mật khẩu đã đặt ở bước 2; báo `jwt_secret_key ... at least 32 characters` nghĩa là chưa thay `JWT_SECRET_KEY` ở bước 3.
+
+**5. Tạo tài khoản ADM đầu tiên**
+
+```bash
+uv run python -m warehouse_inventory_backend.scripts.create_admin
+```
+
+Nhập username (chữ thường, số, `.` `_` `-`, không dấu cách), họ tên và mật khẩu (ít nhất 8 ký tự). Hệ thống không có trang đăng ký (FR-002): từ đây ADM tạo tài khoản cho nhân viên qua `POST /api/v1/users`, nhân viên đổi mật khẩu tạm ở lần đăng nhập đầu.
 
 Trong VS Code: chọn interpreter `backend/.venv/Scripts/python.exe` (Windows) để hết báo lỗi import.
 
@@ -66,6 +81,7 @@ uv run fastapi dev            # http://127.0.0.1:8000  (auto-reload)
 
 - Swagger UI: http://127.0.0.1:8000/docs
 - Health check: `GET /api/v1/health`
+- Đăng nhập thử trên Swagger: gọi `POST /api/v1/auth/login`, copy `access_token`, bấm **Authorize** rồi dán token vào. Token hết hạn sau 30 phút.
 
 Entrypoint được khai báo trong `pyproject.toml` (`[tool.fastapi]`), không cần truyền đường dẫn file.
 
