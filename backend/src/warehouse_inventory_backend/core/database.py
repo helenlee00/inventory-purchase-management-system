@@ -2,7 +2,7 @@ from collections.abc import Generator
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy import MetaData, create_engine
+from sqlalchemy import BigInteger, Integer, MetaData, create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from warehouse_inventory_backend.core.config import get_settings
@@ -21,6 +21,9 @@ class Base(DeclarativeBase):
     """Base class for every ORM model."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    # Every `Mapped[int]` column (ids, foreign keys) is BIGINT, as in the ERD.
+    # SQLite (handy for quick tests) only auto-increments INTEGER primary keys.
+    type_annotation_map = {int: BigInteger().with_variant(Integer, "sqlite")}
 
 
 _settings = get_settings()
