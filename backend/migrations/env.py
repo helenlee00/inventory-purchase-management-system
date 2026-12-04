@@ -6,10 +6,12 @@ from sqlalchemy import engine_from_config, pool
 from warehouse_inventory_backend.core.config import get_settings
 from warehouse_inventory_backend.core.database import Base
 from warehouse_inventory_backend.modules.categories import models as categories_models  # noqa: F401
+from warehouse_inventory_backend.modules.products import models as products_models  # noqa: F401
 from warehouse_inventory_backend.modules.suppliers import models as suppliers_models  # noqa: F401
 
 # Import every module's models here so autogenerate can see their tables (one line per module).
 from warehouse_inventory_backend.modules.users import models as users_models  # noqa: F401
+from warehouse_inventory_backend.modules.warehouses import models as warehouses_models  # noqa: F401
 
 config = context.config
 
