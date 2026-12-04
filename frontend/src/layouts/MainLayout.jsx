@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import Sidebar from "../components/layout/Sidebar";
@@ -17,10 +16,7 @@ function MainLayout() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <Sidebar
-        collapsed={collapsed}
-        onToggle={() => setCollapsed(!collapsed)}
-      />
+      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
 
       <div
         className={`min-h-screen transition-all duration-300 ${

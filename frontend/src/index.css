@@ -35,3 +35,25 @@ a {
   color: inherit;
   text-decoration: none;
 }
+
+.form-input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+  background: white;
+  color: #334155;
+}
+
+.form-input:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 15%);
+}
+
+.dark .form-input {
+  border-color: #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+}

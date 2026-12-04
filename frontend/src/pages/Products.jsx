@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
@@ -18,23 +17,59 @@ import ProductTable from "../components/products/ProductTable";
 import ProductModal from "../components/products/ProductModal";
 import DeleteProductModal from "../components/products/DeleteProductModal";
 
-import { initialProducts, categories, suppliers } from "../data/products";
+import {
+  initialProducts,
+  categories,
+  suppliers,
+} from "../data/products";
+
+import { initialInventory } from "../data/inventory";
 
 function Products() {
+  // Product information
   const [products, setProducts] = useState(initialProducts);
+
+  // Inventory information
+  const [inventory, setInventory] = useState(initialInventory);
+
+  // Search and filters
   const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("All Categories");
-  const [supplierFilter, setSupplierFilter] = useState("All Suppliers");
-  const [statusFilter, setStatusFilter] = useState("All Status");
+  const [categoryFilter, setCategoryFilter] =
+    useState("All Categories");
+  const [supplierFilter, setSupplierFilter] =
+    useState("All Suppliers");
+  const [statusFilter, setStatusFilter] =
+    useState("All Status");
+
+  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(8);
 
+  // Modal states
   const [modalMode, setModalMode] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [deleteProduct, setDeleteProduct] = useState(null);
 
+  // Calculate stock from Inventory records
+  const productsWithStock = useMemo(() => {
+    return products.map((product) => {
+      const totalStock = inventory
+        .filter((item) => item.productId === product.id)
+        .reduce(
+          (total, item) => total + Number(item.quantity),
+          0
+        );
+
+      return {
+        ...product,
+        stock: totalStock,
+      };
+    });
+  }, [products, inventory]);
+
+  // Search and filter products
   const filteredProducts = useMemo(() => {
-    return products.filter((product) => {
+    return productsWithStock.filter((product) => {
       const keyword = search.trim().toLowerCase();
 
       const matchesSearch =
@@ -51,11 +86,17 @@ function Products() {
 
       const matchesStatus =
         statusFilter === "All Status" ||
-        (statusFilter === "Active" && product.status === "Active") ||
-        (statusFilter === "Inactive" && product.status === "Inactive") ||
-        (statusFilter === "In Stock" && product.stock > 10) ||
-        (statusFilter === "Low Stock" && product.stock > 0 && product.stock <= 10) ||
-        (statusFilter === "Out of Stock" && product.stock === 0);
+        (statusFilter === "Active" &&
+          product.status === "Active") ||
+        (statusFilter === "Inactive" &&
+          product.status === "Inactive") ||
+        (statusFilter === "In Stock" &&
+          product.stock > 10) ||
+        (statusFilter === "Low Stock" &&
+          product.stock > 0 &&
+          product.stock <= 10) ||
+        (statusFilter === "Out of Stock" &&
+          product.stock === 0);
 
       return (
         matchesSearch &&
@@ -64,44 +105,102 @@ function Products() {
         matchesStatus
       );
     });
-  }, [products, search, categoryFilter, supplierFilter, statusFilter]);
+  }, [
+    productsWithStock,
+    search,
+    categoryFilter,
+    supplierFilter,
+    statusFilter,
+  ]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  // Pagination
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredProducts.length / pageSize)
+  );
 
   const displayedProducts = filteredProducts.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
 
-  const activeCount = products.filter((p) => p.status === "Active").length;
-  const lowStockCount = products.filter((p) => p.stock > 0 && p.stock <= 10).length;
-  const outOfStockCount = products.filter((p) => p.stock === 0).length;
+  // Dashboard statistics
+  const activeCount = productsWithStock.filter(
+    (product) => product.status === "Active"
+  ).length;
 
+  const lowStockCount = productsWithStock.filter(
+    (product) =>
+      product.stock > 0 && product.stock <= 10
+  ).length;
+
+  const outOfStockCount = productsWithStock.filter(
+    (product) => product.stock === 0
+  ).length;
+
+  // Open modal
   const openModal = (mode, product = null) => {
     setModalMode(mode);
     setSelectedProduct(product);
   };
 
+  // Close modal
   const closeModal = () => {
     setModalMode(null);
     setSelectedProduct(null);
   };
 
+  // Save product
   const saveProduct = (form) => {
     if (modalMode === "add") {
+      const newId =
+        Math.max(0, ...products.map((product) => product.id)) + 1;
+
+      // Separate product information from initial stock
+      const { stock, ...productInformation } = form;
+
       const newProduct = {
-        ...form,
-        id: Math.max(0, ...products.map((p) => p.id)) + 1,
+        ...productInformation,
+        id: newId,
       };
 
-      setProducts((previous) => [newProduct, ...previous]);
+      // Add product
+      setProducts((previous) => [
+        newProduct,
+        ...previous,
+      ]);
+
+      // Add initial stock to Inventory
+      const newInventoryRecord = {
+        id:
+          Math.max(
+            0,
+            ...inventory.map((item) => item.id)
+          ) + 1,
+        productId: newId,
+        warehouseId: "WH-001",
+        quantity: Number(stock) || 0,
+      };
+
+      setInventory((previous) => [
+        ...previous,
+        newInventoryRecord,
+      ]);
+
       setCurrentPage(1);
     }
 
     if (modalMode === "edit") {
+      const { stock, ...productInformation } = form;
+
       setProducts((previous) =>
-        previous.map((p) =>
-          p.id === selectedProduct.id ? { ...p, ...form } : p
+        previous.map((product) =>
+          product.id === selectedProduct.id
+            ? {
+                ...product,
+                ...productInformation,
+              }
+            : product
         )
       );
     }
@@ -109,13 +208,22 @@ function Products() {
     closeModal();
   };
 
+  // Deactivate product instead of permanently deleting it
   const confirmDelete = () => {
+    if (!deleteProduct) return;
+
     setProducts((previous) =>
-      previous.filter((p) => p.id !== deleteProduct.id)
+      previous.map((product) =>
+        product.id === deleteProduct.id
+          ? { ...product, status: "Inactive" }
+          : product
+      )
     );
+
     setDeleteProduct(null);
   };
 
+  // Export products to CSV
   const exportCSV = () => {
     const headers = [
       "ID",
@@ -129,21 +237,26 @@ function Products() {
       "Status",
     ];
 
-    const rows = filteredProducts.map((p) => [
-      p.id,
-      p.sku,
-      p.name,
-      p.category,
-      p.supplier,
-      p.costPrice,
-      p.sellingPrice,
-      p.stock,
-      p.status,
+    const rows = filteredProducts.map((product) => [
+      product.id,
+      product.sku,
+      product.name,
+      product.category,
+      product.supplier,
+      product.costPrice,
+      product.sellingPrice,
+      product.stock,
+      product.status,
     ]);
 
     const csv = [headers, ...rows]
       .map((row) =>
-        row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(",")
+        row
+          .map(
+            (value) =>
+              `"${String(value ?? "").replace(/"/g, '""')}"`
+          )
+          .join(",")
       )
       .join("\n");
 
@@ -153,38 +266,47 @@ function Products() {
 
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
+
     link.href = url;
     link.download = "products.csv";
     link.click();
+
     URL.revokeObjectURL(url);
   };
 
-  const selectClass = "rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200";
+  // Common select style
+  const selectClass =
+    "rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200";
 
+  // Summary cards
   const stats = [
     {
       title: "Total Products",
       value: products.length,
       icon: Package,
-      color: "text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400",
+      color:
+        "text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 dark:text-emerald-400",
     },
     {
       title: "Active Products",
       value: activeCount,
       icon: CheckCircle2,
-      color: "text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400",
+      color:
+        "text-blue-700 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-400",
     },
     {
       title: "Low Stock",
       value: lowStockCount,
       icon: AlertTriangle,
-      color: "text-amber-700 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-400",
+      color:
+        "text-amber-700 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-400",
     },
     {
       title: "Out of Stock",
       value: outOfStockCount,
       icon: XCircle,
-      color: "text-red-700 bg-red-50 dark:bg-red-900/30 dark:text-red-400",
+      color:
+        "text-red-700 bg-red-50 dark:bg-red-900/30 dark:text-red-400",
     },
   ];
 
@@ -213,9 +335,7 @@ function Products() {
 
         <button
           onClick={() => openModal("add")}
-          className="inline-flex items-center justify-center gap-2 rounded-lg
-            bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white
-            shadow-sm transition hover:bg-emerald-800"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800"
         >
           <Plus size={18} />
           Create Product
@@ -230,13 +350,13 @@ function Products() {
           return (
             <div
               key={item.title}
-              className="rounded-xl border border-slate-200 bg-white p-4
-                dark:border-slate-800 dark:bg-slate-900"
+              className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   {item.title}
                 </p>
+
                 <div className={`rounded-lg p-2 ${item.color}`}>
                   <Icon size={19} />
                 </div>
@@ -251,12 +371,11 @@ function Products() {
       </div>
 
       {/* Product table panel */}
-      <section className="overflow-hidden rounded-xl border border-slate-200
-        bg-white dark:border-slate-800 dark:bg-slate-900">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
 
+        {/* Search and filters */}
         <div className="border-b border-slate-100 p-5 dark:border-slate-800">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-center
-            xl:justify-between">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
 
             {/* Search */}
             <div className="relative w-full xl:max-w-sm">
@@ -264,6 +383,7 @@ function Products() {
                 size={18}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
+
               <input
                 value={search}
                 onChange={(e) => {
@@ -271,15 +391,13 @@ function Products() {
                   setCurrentPage(1);
                 }}
                 placeholder="Search product name or SKU..."
-                className="w-full rounded-lg border border-slate-200 bg-white
-                  py-2.5 pl-10 pr-4 text-sm outline-none
-                  focus:border-emerald-600 dark:border-slate-700
-                  dark:bg-slate-800 dark:text-white"
+                className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               />
             </div>
 
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-2">
+
               <select
                 value={categoryFilter}
                 onChange={(e) => {
@@ -326,13 +444,12 @@ function Products() {
 
               <button
                 onClick={exportCSV}
-                className="inline-flex items-center gap-2 rounded-lg border
-                  border-slate-200 px-3 py-2.5 text-sm font-medium
-                  text-slate-600 hover:bg-slate-50 dark:border-slate-700
-                  dark:text-slate-300 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Download size={17} />
-                <span className="hidden sm:inline">Export CSV</span>
+                <span className="hidden sm:inline">
+                  Export CSV
+                </span>
               </button>
             </div>
           </div>
@@ -345,6 +462,7 @@ function Products() {
           </div>
         </div>
 
+        {/* Product table */}
         <ProductTable
           products={displayedProducts}
           onView={(product) => openModal("view", product)}
@@ -353,19 +471,18 @@ function Products() {
         />
 
         {/* Pagination */}
-        <div className="flex flex-col items-center justify-between gap-3
-          border-t border-slate-100 px-5 py-4 sm:flex-row dark:border-slate-800">
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row dark:border-slate-800">
 
           <div className="flex items-center gap-2 text-sm text-slate-500">
             <span>Rows per page:</span>
+
             <select
               value={pageSize}
               onChange={(e) => {
                 setPageSize(Number(e.target.value));
                 setCurrentPage(1);
               }}
-              className="rounded-md border border-slate-200 bg-white px-2 py-1
-                outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="rounded-md border border-slate-200 bg-white px-2 py-1 outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             >
               <option value={5}>5</option>
               <option value={8}>8</option>
@@ -380,20 +497,16 @@ function Products() {
 
             <button
               disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => p - 1)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-500
-                hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40
-                dark:border-slate-700 dark:hover:bg-slate-800"
+              onClick={() => setCurrentPage((page) => page - 1)}
+              className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               <ChevronLeft size={17} />
             </button>
 
             <button
               disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage((p) => p + 1)}
-              className="rounded-lg border border-slate-200 p-2 text-slate-500
-                hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40
-                dark:border-slate-700 dark:hover:bg-slate-800"
+              onClick={() => setCurrentPage((page) => page + 1)}
+              className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               <ChevronRight size={17} />
             </button>
@@ -401,7 +514,7 @@ function Products() {
         </div>
       </section>
 
-      {/* Modals */}
+      {/* Product modal */}
       {modalMode && (
         <ProductModal
           mode={modalMode}
@@ -411,6 +524,7 @@ function Products() {
         />
       )}
 
+      {/* Delete confirmation modal */}
       <DeleteProductModal
         product={deleteProduct}
         onClose={() => setDeleteProduct(null)}
