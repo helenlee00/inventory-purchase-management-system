@@ -1,26 +1,29 @@
-
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-function ProtectedRoute({ allowedRoles }) {
-  const { isAuthenticated, currentUser } = useAuth();
+function ProtectedRoute({ requiredPermission }) {
+  const { isAuthenticated, currentUser, authLoading } = useAuth();
   const location = useLocation();
 
-  // Redirect to Login if the user is not authenticated.
-  if (!isAuthenticated) {
+  if (authLoading) {
     return (
-      <Navigate
-        to="/login"
-        replace
-        state={{ from: location }}
-      />
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <p className="text-sm text-slate-500">Loading your account...</p>
+      </div>
     );
   }
 
-  // Check whether the user's role is allowed.
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (currentUser?.mustChangePassword && location.pathname !== "/change-password") {
+    return <Navigate to="/change-password" replace />;
+  }
+
   if (
-    allowedRoles &&
-    !allowedRoles.includes(currentUser?.role)
+    requiredPermission &&
+    !currentUser?.permissions?.includes(requiredPermission)
   ) {
     return <Navigate to="/" replace />;
   }
