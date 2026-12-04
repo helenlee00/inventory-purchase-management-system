@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -13,3 +14,10 @@ class TimestampMixin:
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class RecordStatus(StrEnum):
+    """Master data with history is deactivated, never deleted (BR-08, BR-MD08)."""
+
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
