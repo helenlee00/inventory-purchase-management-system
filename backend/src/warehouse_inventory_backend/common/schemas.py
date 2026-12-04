@@ -4,10 +4,14 @@ from math import ceil
 from typing import Annotated, Any, Self
 
 from fastapi import Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PlainSerializer
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+
+
+# Decimal is exact in Python and the database; send it to the frontend as a JSON number.
+JsonNumber = PlainSerializer(float, return_type=float, when_used="json")
 
 
 class ErrorBody(BaseModel):

@@ -6,10 +6,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    PlainSerializer,
     StringConstraints,
     field_validator,
 )
+
+from warehouse_inventory_backend.common.schemas import JsonNumber
 
 # Letters, digits and . _ - only; stored in upper case so "coca-330" == "COCA-330".
 SKU_PATTERN = r"^[A-Z0-9][A-Z0-9._-]{0,49}$"
@@ -17,8 +18,6 @@ SKU_PATTERN = r"^[A-Z0-9][A-Z0-9._-]{0,49}$"
 ProductName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
 BaseUnit = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
 MinimumStock = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=3)]
-# Decimal is exact in Python and the database; send it to the frontend as a JSON number.
-JsonNumber = PlainSerializer(float, return_type=float, when_used="json")
 ProductSortField = Literal["sku", "name", "created_at"]
 
 
