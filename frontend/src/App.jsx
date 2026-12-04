@@ -26,17 +26,28 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route element={<ProtectedRoute />}>
-            <Route path="/change-password" element={<MainLayout />}>
-              <Route index element={<ChangePassword />} />
-            </Route>
             <Route element={<MainLayout />}>
+              <Route path="/change-password" element={<ChangePassword />} />
               <Route path="/" element={<Dashboard />} />
-              <Route path="/products" element={<Products />} />
-              <Route path="/products/categories" element={<Placeholder title="Product Categories" />} />
-              <Route path="/inventory" element={<Placeholder title="Inventory" />} />
-              <Route path="/goods-receipts" element={<GoodsReceipts />} />
-              <Route path="/suppliers" element={<Placeholder title="Suppliers" />} />
-              <Route path="/reports" element={<Placeholder title="Reports" />} />
+
+              <Route element={<ProtectedRoute requiredPermission="MASTER_DATA_MANAGE" />}>
+                <Route path="/products" element={<Products />} />
+                <Route path="/products/categories" element={<Placeholder title="Product Categories" />} />
+                <Route path="/suppliers" element={<Placeholder title="Suppliers" />} />
+              </Route>
+
+              <Route element={<ProtectedRoute requiredPermission="INVENTORY_VIEW" />}>
+                <Route path="/inventory" element={<Inventory />} />
+              </Route>
+
+              <Route element={<ProtectedRoute requiredPermission="GOODS_RECEIPT_MANAGE" />}>
+                <Route path="/goods-receipts" element={<GoodsReceipts />} />
+              </Route>
+
+              <Route element={<ProtectedRoute requiredPermission="REPORT_VIEW" />}>
+                <Route path="/reports" element={<Placeholder title="Reports" />} />
+              </Route>
+
               <Route element={<ProtectedRoute requiredPermission="USER_MANAGE" />}>
                 <Route path="/users" element={<Users />} />
               </Route>
