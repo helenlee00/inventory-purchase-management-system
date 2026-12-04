@@ -4,8 +4,10 @@ from warehouse_inventory_backend.common.schemas import ErrorResponse
 from warehouse_inventory_backend.modules.auth.router import router as auth_router
 from warehouse_inventory_backend.modules.categories.router import router as categories_router
 from warehouse_inventory_backend.modules.health.router import router as health_router
+from warehouse_inventory_backend.modules.products.router import router as products_router
 from warehouse_inventory_backend.modules.suppliers.router import router as suppliers_router
 from warehouse_inventory_backend.modules.users.router import router as users_router
+from warehouse_inventory_backend.modules.warehouses.router import router as warehouses_router
 
 # Every v1 endpoint documents the shared error shape in OpenAPI.
 api_router = APIRouter(
@@ -26,3 +28,5 @@ api_router.include_router(auth_router)
 api_router.include_router(users_router)
 api_router.include_router(categories_router)
 api_router.include_router(suppliers_router)
+api_router.include_router(warehouses_router)
+api_router.include_router(products_router)

@@ -14,6 +14,10 @@ from warehouse_inventory_backend.core.database import Base, get_db  # noqa: E402
 from warehouse_inventory_backend.core.security import hash_password  # noqa: E402
 from warehouse_inventory_backend.main import app  # noqa: E402
 from warehouse_inventory_backend.modules.users.models import Permission, Role, User  # noqa: E402
+from warehouse_inventory_backend.modules.warehouses.models import (  # noqa: E402
+    DEFAULT_WAREHOUSE_NAME,
+    Warehouse,
+)
 
 # Same roles and permissions as the seed migration.
 ROLE_PERMISSIONS = {
@@ -49,6 +53,7 @@ def session_factory() -> Iterator[sessionmaker[Session]]:
             db.add(
                 Role(code=role_code, name=role_code, permissions=[permissions[c] for c in codes])
             )
+        db.add(Warehouse(name=DEFAULT_WAREHOUSE_NAME))  # created by a migration in real DBs
         db.commit()
 
     yield factory
