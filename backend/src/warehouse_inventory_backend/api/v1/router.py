@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from warehouse_inventory_backend.common.schemas import ErrorResponse
 from warehouse_inventory_backend.modules.auth.router import router as auth_router
+from warehouse_inventory_backend.modules.categories.router import router as categories_router
 from warehouse_inventory_backend.modules.health.router import router as health_router
 from warehouse_inventory_backend.modules.users.router import router as users_router
 
@@ -22,3 +23,4 @@ api_router = APIRouter(
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(users_router)
+api_router.include_router(categories_router)
