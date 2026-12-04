@@ -1,13 +1,18 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext.jsx";
+import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import MainLayout from "./layouts/MainLayout.jsx";
+import Login from "./pages/Login.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
+import Products from "./pages/Products.jsx";
+import Inventory from "./pages/Inventory.jsx";
+import GoodsReceipts from "./pages/GoodsReceipts.jsx";
+import Users from "./pages/Users.jsx";
 
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import MainLayout from "./layouts/MainLayout";
-import Dashboard from "./pages/Dashboard";
-import Products from "./pages/Products";
-
+// Placeholder for modules that are not implemented yet.
 function Placeholder({ title }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-8
-      dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900">
       <h1 className="text-2xl font-bold text-slate-800 dark:text-white">
         {title}
       </h1>
@@ -21,18 +26,41 @@ function Placeholder({ title }) {
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/products" element={<Products />} />
-          <Route path="/products/categories" element={<Placeholder title="Product Categories" />} />
-          <Route path="/inventory" element={<Placeholder title="Inventory Management" />} />
-          <Route path="/purchase-orders" element={<Placeholder title="Purchase Orders" />} />
-          <Route path="/suppliers" element={<Placeholder title="Suppliers" />} />
-          <Route path="/reports" element={<Placeholder title="Reports" />} />
-          <Route path="/users" element={<Placeholder title="Users" />} />
-        </Route>
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+
+          <Route element={<ProtectedRoute />}>
+            <Route element={<MainLayout />}>
+              <Route path="/" element={<Dashboard />} />
+
+              <Route path="/products" element={<Products />} />
+              <Route
+                path="/products/categories"
+                element={<Placeholder title="Product Categories" />}
+              />
+
+              <Route path="/inventory" element={<Inventory />} />
+              <Route path="/goods-receipts" element={<GoodsReceipts />} />
+
+              <Route
+                path="/suppliers"
+                element={<Placeholder title="Suppliers" />}
+              />
+              <Route
+                path="/reports"
+                element={<Placeholder title="Reports" />}
+              />
+
+              <Route element={<ProtectedRoute allowedRoles={["ADM"]} />}>
+                <Route path="/users" element={<Users />} />
+              </Route>
+            </Route>
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }
