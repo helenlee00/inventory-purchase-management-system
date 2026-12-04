@@ -1,369 +1,221 @@
-
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import api, { getApiErrorMessage, TOKEN_KEY } from "../services/api";
 
 const AuthContext = createContext(null);
 
-const USERS_KEY = "stockflow_users";
-const SESSION_KEY = "stockflow_current_user";
-
-// Demo accounts for frontend development only.
-// Replace this mock authentication with the FastAPI API before deployment.
-const demoUsers = [
-  {
-    id: 1,
-    username: "admin",
-    fullName: "System Administrator",
-    email: "admin@stockflow.local",
-    password: "admin123",
-    role: "ADM",
-    active: true,
-  },
-  {
-    id: 2,
-    username: "manager",
-    fullName: "Warehouse Manager",
-    email: "manager@stockflow.local",
-    password: "manager123",
-    role: "MGR",
-    active: true,
-  },
-  {
-    id: 3,
-    username: "warehouse",
-    fullName: "Warehouse Staff",
-    email: "warehouse@stockflow.local",
-    password: "warehouse123",
-    role: "WH",
-    active: true,
-  },
-];
-
-// Read data from localStorage safely.
-function readStorage(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch (error) {
-    console.error(`Cannot read ${key}:`, error);
-    return fallback;
-  }
+function normalizeUser(user) {
+  return {
+    ...user,
+    fullName: user.full_name,
+    mustChangePassword: user.must_change_password,
+  };
 }
 
-// Save data to localStorage.
-function saveStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch (error) {
-    console.error(`Cannot save ${key}:`, error);
-    return false;
-  }
-}
-
-// Initialize demo users on the first application run.
-function getInitialUsers() {
-  const storedUsers = readStorage(USERS_KEY, null);
-
-  if (Array.isArray(storedUsers) && storedUsers.length > 0) {
-    return storedUsers;
-  }
-
-  saveStorage(USERS_KEY, demoUsers);
-  return demoUsers;
+function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
 }
 
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useState(getInitialUsers);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-  const [currentUser, setCurrentUser] = useState(() =>
-    readStorage(SESSION_KEY, null)
-  );
+  const refreshCurrentUser = useCallback(async () => {
+    const response = await api.get("/auth/me");
+    const user = normalizeUser(response.data);
+    setCurrentUser(user);
+    return user;
+  }, []);
 
-  // Update users and persist them.
-  const persistUsers = (updatedUsers) => {
-    const saved = saveStorage(USERS_KEY, updatedUsers);
+  useEffect(() => {
+    let active = true;
 
-    if (!saved) {
-      return false;
-    }
-
-    setUsers(updatedUsers);
-    return true;
-  };
-
-  // LOGIN
-  const login = (username, password) => {
-    const normalizedUsername = username.trim().toLowerCase();
-
-    const matchedUser = users.find(
-      (user) =>
-        user.username.toLowerCase() === normalizedUsername &&
-        user.password === password
-    );
-
-    if (!matchedUser) {
-      return {
-        success: false,
-        message: "Invalid username or password.",
-      };
-    }
-
-    if (!matchedUser.active) {
-      return {
-        success: false,
-        message:
-          "This account is locked. Please contact the administrator.",
-      };
-    }
-
-    const sessionUser = {
-      id: matchedUser.id,
-      username: matchedUser.username,
-      fullName: matchedUser.fullName,
-      email: matchedUser.email,
-      role: matchedUser.role,
-    };
-
-    const saved = saveStorage(SESSION_KEY, sessionUser);
-
-    if (!saved) {
-      return {
-        success: false,
-        message: "Unable to save login session.",
-      };
-    }
-
-    setCurrentUser(sessionUser);
-
-    return { success: true };
-  };
-
-  // LOGOUT
-  const logout = () => {
-    localStorage.removeItem(SESSION_KEY);
-    setCurrentUser(null);
-  };
-
-  // CREATE USER - ADM only through protected page.
-  const createUser = (userData) => {
-    const username = userData.username.trim();
-    const email = userData.email.trim().toLowerCase();
-
-    const usernameExists = users.some(
-      (user) =>
-        user.username.toLowerCase() === username.toLowerCase()
-    );
-
-    if (usernameExists) {
-      return {
-        success: false,
-        message: "Username already exists.",
-      };
-    }
-
-    const emailExists = users.some(
-      (user) => user.email.toLowerCase() === email
-    );
-
-    if (emailExists) {
-      return {
-        success: false,
-        message: "Email already exists.",
-      };
-    }
-
-    const nextId =
-      Math.max(0, ...users.map((user) => Number(user.id) || 0)) + 1;
-
-    const newUser = {
-      id: nextId,
-      username,
-      fullName: userData.fullName.trim(),
-      email,
-      password: userData.password,
-      role: userData.role,
-      active: true,
-    };
-
-    const saved = persistUsers([...users, newUser]);
-
-    if (!saved) {
-      return {
-        success: false,
-        message: "Unable to save the new user.",
-      };
-    }
-
-    return { success: true };
-  };
-
-  // UPDATE USER
-  const updateUser = (userId, changes) => {
-    const targetUser = users.find((user) => user.id === userId);
-
-    if (!targetUser) {
-      return {
-        success: false,
-        message: "User not found.",
-      };
-    }
-
-    const username = changes.username.trim();
-    const email = changes.email.trim().toLowerCase();
-
-    const usernameExists = users.some(
-      (user) =>
-        user.id !== userId &&
-        user.username.toLowerCase() === username.toLowerCase()
-    );
-
-    if (usernameExists) {
-      return {
-        success: false,
-        message: "Username already exists.",
-      };
-    }
-
-    const emailExists = users.some(
-      (user) =>
-        user.id !== userId &&
-        user.email.toLowerCase() === email
-    );
-
-    if (emailExists) {
-      return {
-        success: false,
-        message: "Email already exists.",
-      };
-    }
-
-    const updatedUsers = users.map((user) =>
-      user.id === userId
-        ? {
-            ...user,
-            username,
-            fullName: changes.fullName.trim(),
-            email,
-            role: changes.role,
-            ...(changes.password
-              ? { password: changes.password }
-              : {}),
-          }
-        : user
-    );
-
-    const saved = persistUsers(updatedUsers);
-
-    if (!saved) {
-      return {
-        success: false,
-        message: "Unable to update user.",
-      };
-    }
-
-    // Update current session if the edited user is logged in.
-    if (currentUser?.id === userId) {
-      const updatedUser = updatedUsers.find(
-        (user) => user.id === userId
-      );
-
-      const sessionUser = {
-        id: updatedUser.id,
-        username: updatedUser.username,
-        fullName: updatedUser.fullName,
-        email: updatedUser.email,
-        role: updatedUser.role,
-      };
-
-      saveStorage(SESSION_KEY, sessionUser);
-      setCurrentUser(sessionUser);
-    }
-
-    return { success: true };
-  };
-
-  // LOCK / UNLOCK USER
-  const setUserActive = (userId, active) => {
-    const targetUser = users.find((user) => user.id === userId);
-
-    if (!targetUser) {
-      return {
-        success: false,
-        message: "User not found.",
-      };
-    }
-
-    // Prevent users from locking their own account.
-    if (!active && currentUser?.id === userId) {
-      return {
-        success: false,
-        message: "You cannot lock your own account.",
-      };
-    }
-
-    // Always keep at least one active administrator.
-    if (!active && targetUser.role === "ADM") {
-      const activeAdmins = users.filter(
-        (user) => user.role === "ADM" && user.active
-      );
-
-      if (activeAdmins.length <= 1) {
-        return {
-          success: false,
-          message:
-            "At least one active administrator account must remain.",
-        };
+    const restoreSession = async () => {
+      if (!localStorage.getItem(TOKEN_KEY)) {
+        if (active) setAuthLoading(false);
+        return;
       }
-    }
 
-    const updatedUsers = users.map((user) =>
-      user.id === userId
-        ? { ...user, active }
-        : user
-    );
+      try {
+        const response = await api.get("/auth/me");
+        if (active) setCurrentUser(normalizeUser(response.data));
+      } catch {
+        clearSession();
+        if (active) setCurrentUser(null);
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    };
 
-    const saved = persistUsers(updatedUsers);
+    const handleUnauthorized = () => {
+      clearSession();
+      setCurrentUser(null);
+    };
 
-    if (!saved) {
+    window.addEventListener("auth:unauthorized", handleUnauthorized);
+    restoreSession();
+
+    return () => {
+      active = false;
+      window.removeEventListener("auth:unauthorized", handleUnauthorized);
+    };
+  }, []);
+
+  const login = useCallback(async (username, password) => {
+    try {
+      const response = await api.post("/auth/login", {
+        username: username.trim(),
+        password,
+      });
+
+      localStorage.setItem(TOKEN_KEY, response.data.access_token);
+      setCurrentUser(normalizeUser(response.data.user));
+
+      return { success: true, user: normalizeUser(response.data.user) };
+    } catch (error) {
       return {
         success: false,
-        message: "Unable to update account status.",
+        message: getApiErrorMessage(error, "Unable to sign in."),
       };
     }
+  }, []);
 
-    return { success: true };
-  };
+  const logout = useCallback(() => {
+    clearSession();
+    setCurrentUser(null);
+  }, []);
 
-  // Shared authentication data and functions.
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    try {
+      await api.post("/auth/change-password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      await refreshCurrentUser();
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, "Unable to change password."),
+      };
+    }
+  }, [refreshCurrentUser]);
+
+  const loadUsers = useCallback(async (params = {}) => {
+    try {
+      const response = await api.get("/users", {
+        params: { page: 1, limit: 100, sort_by: "created_at", sort_order: "desc", ...params },
+      });
+
+      return {
+        success: true,
+        users: response.data.items.map(normalizeUser),
+        total: response.data.total,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, "Unable to load user accounts."),
+      };
+    }
+  }, []);
+
+  const createUser = useCallback(async (userData) => {
+    try {
+      const response = await api.post("/users", {
+        username: userData.username.trim().toLowerCase(),
+        full_name: userData.fullName.trim(),
+        email: userData.email?.trim() || null,
+        role: userData.role,
+        temporary_password: userData.temporaryPassword,
+      });
+      return { success: true, user: normalizeUser(response.data) };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, "Unable to create user."),
+        details: error.response?.data?.error?.details,
+      };
+    }
+  }, []);
+
+  const updateUser = useCallback(async (userId, changes) => {
+    const payload = {};
+
+    if (changes.fullName !== undefined) payload.full_name = changes.fullName.trim();
+    if (changes.email !== undefined) payload.email = changes.email?.trim() || null;
+    if (changes.role !== undefined) payload.role = changes.role;
+    if (changes.status !== undefined) payload.status = changes.status;
+
+    try {
+      const response = await api.patch(`/users/${userId}`, payload);
+      return { success: true, user: normalizeUser(response.data) };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, "Unable to update user."),
+        details: error.response?.data?.error?.details,
+      };
+    }
+  }, []);
+
+  const resetUserPassword = useCallback(async (userId, temporaryPassword) => {
+    try {
+      await api.post(`/users/${userId}/reset-password`, {
+        temporary_password: temporaryPassword,
+      });
+      return { success: true };
+    } catch (error) {
+      return {
+        success: false,
+        message: getApiErrorMessage(error, "Unable to reset password."),
+        details: error.response?.data?.error?.details,
+      };
+    }
+  }, []);
+
   const value = useMemo(
     () => ({
-      users,
       currentUser,
+      authLoading,
       isAuthenticated: Boolean(currentUser),
       login,
       logout,
+      refreshCurrentUser,
+      changePassword,
+      loadUsers,
       createUser,
       updateUser,
-      setUserActive,
+      resetUserPassword,
     }),
-    [users, currentUser]
+    [
+      currentUser,
+      authLoading,
+      login,
+      logout,
+      refreshCurrentUser,
+      changePassword,
+      loadUsers,
+      createUser,
+      updateUser,
+      resetUserPassword,
+    ]
   );
 
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-// Custom hook to access authentication context.
 export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error(
-      "useAuth must be used inside AuthProvider."
-    );
+    throw new Error("useAuth must be used inside AuthProvider.");
   }
 
   return context;
