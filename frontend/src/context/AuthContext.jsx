@@ -15,6 +15,7 @@ function normalizeUser(user) {
     ...user,
     fullName: user.full_name,
     mustChangePassword: user.must_change_password,
+    active: user.status ? user.status === "ACTIVE" : undefined,
   };
 }
 
