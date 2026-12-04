@@ -24,7 +24,7 @@ function Sidebar({ collapsed, onToggle }) {
   const operationsItems = [
     ...(can("INVENTORY_VIEW") ? [{ label: "Manage Inventory", path: "/inventory", icon: Warehouse }] : []),
     ...(can("GOODS_RECEIPT_MANAGE") ? [{ label: "Goods Receipts", path: "/goods-receipts", icon: PackagePlus }] : []),
-    ...(can("SUPPLIER_VIEW") ? [{ label: "Suppliers", path: "/suppliers", icon: Truck }] : []),
+    ...(can("MASTER_DATA_MANAGE") ? [{ label: "Suppliers", path: "/suppliers", icon: Truck }] : []),
   ];
   const administrationItems = [
     ...(can("REPORT_VIEW") ? [{ label: "Reports", path: "/reports", icon: BarChart3 }] : []),
@@ -44,7 +44,7 @@ function Sidebar({ collapsed, onToggle }) {
       <nav className="flex-1 overflow-y-auto px-3 py-4">
         <NavLink to="/" end title={collapsed ? "Dashboard" : ""} className={navClass}><LayoutDashboard size={19} className="shrink-0" />{!collapsed && <span>Dashboard</span>}</NavLink>
 
-        {can("PRODUCT_VIEW") && (
+        {can("MASTER_DATA_MANAGE") && (
           <>
             {!collapsed && <p className="mb-2 mt-8 px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-200">Product Management</p>}
             {collapsed ? (
@@ -57,7 +57,7 @@ function Sidebar({ collapsed, onToggle }) {
                 </button>
                 {productOpen && <div className="ml-6 mt-2 space-y-1 border-l border-teal-300/40 pl-4">
                   <NavLink to="/products" end className={({ isActive }) => `block rounded-md px-3 py-2 text-sm transition ${isActive ? "font-semibold text-emerald-200" : "text-teal-100 hover:text-white"}`}>All Products</NavLink>
-                  {can("CATEGORY_MANAGE") && <NavLink to="/products/categories" className={({ isActive }) => `block rounded-md px-3 py-2 text-sm transition ${isActive ? "font-semibold text-emerald-200" : "text-teal-100 hover:text-white"}`}>Categories</NavLink>}
+                  <NavLink to="/products/categories" className={({ isActive }) => `block rounded-md px-3 py-2 text-sm transition ${isActive ? "font-semibold text-emerald-200" : "text-teal-100 hover:text-white"}`}>Categories</NavLink>
                 </div>}
               </>
             )}
