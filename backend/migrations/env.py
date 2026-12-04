@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from warehouse_inventory_backend.core.config import get_settings
 from warehouse_inventory_backend.core.database import Base
 from warehouse_inventory_backend.modules.categories import models as categories_models  # noqa: F401
+from warehouse_inventory_backend.modules.inventory import models as inventory_models  # noqa: F401
 from warehouse_inventory_backend.modules.products import models as products_models  # noqa: F401
 from warehouse_inventory_backend.modules.suppliers import models as suppliers_models  # noqa: F401
 
