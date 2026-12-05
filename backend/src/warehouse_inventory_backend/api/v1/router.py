@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from warehouse_inventory_backend.common.schemas import ErrorResponse
+from warehouse_inventory_backend.modules.audit_logs.router import router as audit_logs_router
 from warehouse_inventory_backend.modules.auth.router import router as auth_router
 from warehouse_inventory_backend.modules.categories.router import router as categories_router
 from warehouse_inventory_backend.modules.goods_receipts.router import (
@@ -38,3 +39,4 @@ api_router.include_router(products_router)
 api_router.include_router(inventory_router)
 api_router.include_router(goods_receipts_router)
 api_router.include_router(stock_issues_router)
+api_router.include_router(audit_logs_router)

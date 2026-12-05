@@ -34,6 +34,7 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None or user.status != UserStatus.ACTIVE:
         raise UnauthorizedError("Invalid or expired token")
+    db.info["actor_id"] = user.id  # record_audit() logs changes under this user
     return user
 
 

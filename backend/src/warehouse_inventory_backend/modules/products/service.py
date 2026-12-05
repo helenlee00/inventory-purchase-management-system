@@ -8,6 +8,8 @@ from warehouse_inventory_backend.common.exceptions import (
 )
 from warehouse_inventory_backend.common.models import RecordStatus
 from warehouse_inventory_backend.common.schemas import PageParams, SortOrder
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit, status_action
 from warehouse_inventory_backend.modules.categories.models import Category
 from warehouse_inventory_backend.modules.products.models import Product
 from warehouse_inventory_backend.modules.products.schemas import (
@@ -77,6 +79,7 @@ def create_product(db: Session, data: ProductCreate) -> Product:
         minimum_stock=data.minimum_stock,
     )
     db.add(product)
+    record_audit(db, AuditAction.CREATE, product)
     db.commit()
     return product
 
@@ -93,6 +96,7 @@ def update_product(db: Session, product_id: int, data: ProductUpdate) -> Product
 
     for field, value in changes.items():
         setattr(product, field, value)
+    record_audit(db, AuditAction.UPDATE, product)
     db.commit()
     return product
 
@@ -100,5 +104,6 @@ def update_product(db: Session, product_id: int, data: ProductUpdate) -> Product
 def set_product_status(db: Session, product_id: int, status: RecordStatus) -> Product:
     product = get_product(db, product_id)
     product.status = status
+    record_audit(db, status_action(status), product)
     db.commit()
     return product
