@@ -10,15 +10,14 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   ClipboardList,
-  ChevronDown,
 } from "lucide-react";
 
-import { initialProducts } from "../data/products";
+import { getMockProducts } from "../services/mockCatalog";
 import {
   initialInventory,
   initialMovements,
-  warehouses,
 } from "../data/inventory";
+import { getMockWarehouses } from "../services/mockWarehouses";
 
 const INVENTORY_KEY = "inventoryBalances";
 const MOVEMENTS_KEY = "inventoryMovements";
@@ -77,6 +76,8 @@ function Inventory() {
   const [movementData] = useState(() =>
     readLocalData(MOVEMENTS_KEY, initialMovements)
   );
+  const [warehouses] = useState(() => getMockWarehouses());
+  const [products] = useState(() => getMockProducts());
 
   // Join Product information with Inventory balances.
   // Inventory quantity remains separate from Product master data.
@@ -89,7 +90,7 @@ function Inventory() {
         );
       })
       .map((item) => {
-        const product = initialProducts.find(
+        const product = products.find(
           (p) => p.id === item.productId
         );
 
@@ -112,7 +113,7 @@ function Inventory() {
         };
       })
       .filter(Boolean);
-  }, [warehouseFilter, inventoryData]);
+  }, [warehouseFilter, inventoryData, warehouses, products]);
 
   const filteredInventory = useMemo(() => {
     const keyword = search.trim().toLowerCase();

@@ -1,16 +1,16 @@
 
-import { Eye, Pencil, Trash2, Package } from "lucide-react";
+import { Eye, Pencil, Power, RotateCcw, Package } from "lucide-react";
 
-function ProductTable({ products, onView, onEdit, onDelete }) {
-  const getStockStatus = (stock) => {
-    if (stock === 0) {
+function ProductTable({ products, onView, onEdit, onDelete, onReactivate }) {
+  const getStockStatus = (product) => {
+    if (product.stock === 0) {
       return {
         label: "Out of Stock",
         className: "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400",
       };
     }
 
-    if (stock <= 10) {
+    if (product.stock < product.minimumStock) {
       return {
         label: "Low Stock",
         className: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
@@ -49,14 +49,15 @@ function ProductTable({ products, onView, onEdit, onDelete }) {
             <th className="px-5 py-4 font-semibold">Supplier</th>
             <th className="px-5 py-4 font-semibold">Price</th>
             <th className="px-5 py-4 font-semibold">Stock</th>
-            <th className="px-5 py-4 font-semibold">Status</th>
+            <th className="px-5 py-4 font-semibold">Stock Status</th>
+            <th className="px-5 py-4 font-semibold">Product Status</th>
             <th className="px-5 py-4 text-right font-semibold">Actions</th>
           </tr>
         </thead>
 
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
           {products.map((product) => {
-            const stockStatus = getStockStatus(product.stock);
+            const stockStatus = getStockStatus(product);
 
             return (
               <tr
@@ -101,13 +102,19 @@ function ProductTable({ products, onView, onEdit, onDelete }) {
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
                     {product.stock}
                   </span>
-                    <span className="ml-1 text-xs text-slate-400">units</span>
+                  <span className="ml-1 text-xs text-slate-400">/ {product.minimumStock} min</span>
                 </td>
 
                 <td className="px-5 py-4">
                   <span className={`inline-flex whitespace-nowrap rounded-full
                     px-3 py-1 text-xs font-medium ${stockStatus.className}`}>
                     {stockStatus.label}
+                  </span>
+                </td>
+
+                <td className="px-5 py-4">
+                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${product.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}>
+                    {product.status}
                   </span>
                 </td>
 
@@ -131,14 +138,25 @@ function ProductTable({ products, onView, onEdit, onDelete }) {
                       <Pencil size={17} />
                     </button>
 
-                    <button
-                      onClick={() => onDelete(product)}
-                      title="Delete product"
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50
-                        hover:text-red-600 dark:hover:bg-red-900/30"
-                    >
-                      <Trash2 size={17} />
-                    </button>
+                    {product.status === "Active" ? (
+                      <button
+                        onClick={() => onDelete(product)}
+                        title="Deactivate product"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-amber-50
+                          hover:text-amber-700 dark:hover:bg-amber-900/30"
+                      >
+                        <Power size={17} />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onReactivate(product)}
+                        title="Reactivate product"
+                        className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50
+                          hover:text-emerald-700 dark:hover:bg-emerald-900/30"
+                      >
+                        <RotateCcw size={17} />
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

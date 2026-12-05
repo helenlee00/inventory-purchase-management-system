@@ -17,20 +17,21 @@ import ProductTable from "../components/products/ProductTable";
 import ProductModal from "../components/products/ProductModal";
 import DeleteProductModal from "../components/products/DeleteProductModal";
 
-import {
-  initialProducts,
-  categories,
-  suppliers,
-} from "../data/products";
-
-import { initialInventory } from "../data/inventory";
+import { getMockCategories, getMockInventory, getMockProducts, saveMockProducts } from "../services/mockCatalog";
+import { getMockSuppliers } from "../services/mockSuppliers";
+import { useAuth } from "../context/AuthContext";
+import { addMockAuditLog } from "../services/mockAuditLogs";
 
 function Products() {
+  const { currentUser } = useAuth();
+  const actor = currentUser?.fullName || currentUser?.username || "Current User";
   // Product information
-  const [products, setProducts] = useState(initialProducts);
+  const [products, setProducts] = useState(() => getMockProducts());
+  const [categoryRecords] = useState(() => getMockCategories());
+  const [supplierRecords] = useState(() => getMockSuppliers());
 
   // Inventory information
-  const [inventory, setInventory] = useState(initialInventory);
+  const [inventory] = useState(() => getMockInventory());
 
   // Search and filters
   const [search, setSearch] = useState("");
@@ -63,6 +64,7 @@ function Products() {
       return {
         ...product,
         stock: totalStock,
+        minimumStock: Number(product.minimumStock ?? 10),
       };
     });
   }, [products, inventory]);
@@ -91,10 +93,10 @@ function Products() {
         (statusFilter === "Inactive" &&
           product.status === "Inactive") ||
         (statusFilter === "In Stock" &&
-          product.stock > 10) ||
+          product.stock > 0 && product.stock >= product.minimumStock) ||
         (statusFilter === "Low Stock" &&
           product.stock > 0 &&
-          product.stock <= 10) ||
+          product.stock < product.minimumStock) ||
         (statusFilter === "Out of Stock" &&
           product.stock === 0);
 
@@ -131,7 +133,7 @@ function Products() {
 
   const lowStockCount = productsWithStock.filter(
     (product) =>
-      product.stock > 0 && product.stock <= 10
+      product.stock > 0 && product.stock < product.minimumStock
   ).length;
 
   const outOfStockCount = productsWithStock.filter(
@@ -152,75 +154,77 @@ function Products() {
 
   // Save product
   const saveProduct = (form) => {
+    const duplicateSku = products.some((product) =>
+      product.sku.trim().toLowerCase() === form.sku.trim().toLowerCase() &&
+      product.id !== selectedProduct?.id
+    );
+    if (duplicateSku) return { error: "A product with this SKU already exists." };
+    if (!categoryRecords.some((category) => category.name === form.category && category.status === "ACTIVE") &&
+      form.category !== selectedProduct?.category) {
+      return { error: "Choose an active product category." };
+    }
+    if (!supplierRecords.some((supplier) => supplier.name === form.supplier && supplier.status === "ACTIVE") &&
+      form.supplier !== selectedProduct?.supplier) {
+      return { error: "Choose an active supplier." };
+    }
+
     if (modalMode === "add") {
       const newId =
         Math.max(0, ...products.map((product) => product.id)) + 1;
-
-      // Separate product information from initial stock
-      const { stock, ...productInformation } = form;
-
       const newProduct = {
-        ...productInformation,
+        ...form,
         id: newId,
       };
 
-      // Add product
-      setProducts((previous) => [
+      const updated = [
         newProduct,
-        ...previous,
-      ]);
-
-      // Add initial stock to Inventory
-      const newInventoryRecord = {
-        id:
-          Math.max(
-            0,
-            ...inventory.map((item) => item.id)
-          ) + 1,
-        productId: newId,
-        warehouseId: "WH-001",
-        quantity: Number(stock) || 0,
-      };
-
-      setInventory((previous) => [
-        ...previous,
-        newInventoryRecord,
-      ]);
+        ...products,
+      ];
+      setProducts(updated);
+      saveMockProducts(updated);
+      addMockAuditLog({ action: "CREATE", entityType: "PRODUCT", entityId: String(newId), performedBy: actor, beforeAfter: newProduct });
 
       setCurrentPage(1);
     }
 
     if (modalMode === "edit") {
-      const { stock, ...productInformation } = form;
-
-      setProducts((previous) =>
-        previous.map((product) =>
+      const updated = products.map((product) =>
           product.id === selectedProduct.id
-            ? {
-                ...product,
-                ...productInformation,
-              }
+            ? { ...product, ...form }
             : product
-        )
       );
+      setProducts(updated);
+      saveMockProducts(updated);
+      addMockAuditLog({ action: "UPDATE", entityType: "PRODUCT", entityId: String(selectedProduct.id), performedBy: actor, beforeAfter: { before: selectedProduct, after: form } });
     }
 
     closeModal();
+    return { success: true };
   };
 
   // Deactivate product instead of permanently deleting it
   const confirmDelete = () => {
     if (!deleteProduct) return;
 
-    setProducts((previous) =>
-      previous.map((product) =>
+    const updated = products.map((product) =>
         product.id === deleteProduct.id
           ? { ...product, status: "Inactive" }
           : product
-      )
     );
+    setProducts(updated);
+    saveMockProducts(updated);
+    addMockAuditLog({ action: "DEACTIVATE", entityType: "PRODUCT", entityId: String(deleteProduct.id), performedBy: actor, beforeAfter: { before: deleteProduct.status, after: "Inactive" } });
 
     setDeleteProduct(null);
+  };
+
+  const reactivateProduct = (product) => {
+    const updated = products.map((item) => item.id === product.id
+      ? { ...item, status: "Active" }
+      : item);
+    setProducts(updated);
+    saveMockProducts(updated);
+    addMockAuditLog({ action: "REACTIVATE", entityType: "PRODUCT", entityId: String(product.id), performedBy: actor, beforeAfter: { before: "Inactive", after: "Active" } });
   };
 
   // Export products to CSV
@@ -234,6 +238,7 @@ function Products() {
       "Cost Price",
       "Selling Price",
       "Stock",
+      "Minimum Stock",
       "Status",
     ];
 
@@ -246,6 +251,7 @@ function Products() {
       product.costPrice,
       product.sellingPrice,
       product.stock,
+      product.minimumStock,
       product.status,
     ]);
 
@@ -407,8 +413,8 @@ function Products() {
                 className={selectClass}
               >
                 <option>All Categories</option>
-                {categories.map((category) => (
-                  <option key={category}>{category}</option>
+                {categoryRecords.map((category) => (
+                  <option key={category.id} value={category.name}>{category.name}</option>
                 ))}
               </select>
 
@@ -421,8 +427,8 @@ function Products() {
                 className={selectClass}
               >
                 <option>All Suppliers</option>
-                {suppliers.map((supplier) => (
-                  <option key={supplier}>{supplier}</option>
+                {supplierRecords.map((supplier) => (
+                  <option key={supplier.id} value={supplier.name}>{supplier.name}</option>
                 ))}
               </select>
 
@@ -468,6 +474,7 @@ function Products() {
           onView={(product) => openModal("view", product)}
           onEdit={(product) => openModal("edit", product)}
           onDelete={setDeleteProduct}
+          onReactivate={reactivateProduct}
         />
 
         {/* Pagination */}
@@ -519,6 +526,8 @@ function Products() {
         <ProductModal
           mode={modalMode}
           product={selectedProduct}
+          categories={categoryRecords.filter((category) => category.status === "ACTIVE" || category.name === selectedProduct?.category)}
+          suppliers={supplierRecords.filter((supplier) => supplier.status === "ACTIVE" || supplier.name === selectedProduct?.supplier).map((supplier) => supplier.name)}
           onClose={closeModal}
           onSave={saveProduct}
         />
