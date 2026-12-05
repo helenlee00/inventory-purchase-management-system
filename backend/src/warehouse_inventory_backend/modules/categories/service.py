@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from warehouse_inventory_backend.common.exceptions import ConflictError, NotFoundError
 from warehouse_inventory_backend.common.models import RecordStatus
 from warehouse_inventory_backend.common.schemas import PageParams, SortOrder
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit, status_action
 from warehouse_inventory_backend.modules.categories.models import Category
 from warehouse_inventory_backend.modules.categories.schemas import (
     CategoryCreate,
@@ -52,6 +54,7 @@ def create_category(db: Session, data: CategoryCreate) -> Category:
     _ensure_unique_name(db, data.name)
     category = Category(name=data.name, description=data.description or None)
     db.add(category)
+    record_audit(db, AuditAction.CREATE, category)
     db.commit()
     return category
 
@@ -64,6 +67,7 @@ def update_category(db: Session, category_id: int, data: CategoryUpdate) -> Cate
         category.name = changes["name"]
     if "description" in changes:
         category.description = changes["description"] or None  # null or "" clears it
+    record_audit(db, AuditAction.UPDATE, category)
     db.commit()
     return category
 
@@ -71,5 +75,6 @@ def update_category(db: Session, category_id: int, data: CategoryUpdate) -> Cate
 def set_category_status(db: Session, category_id: int, status: RecordStatus) -> Category:
     category = get_category(db, category_id)
     category.status = status
+    record_audit(db, status_action(status), category)
     db.commit()
     return category

@@ -3,6 +3,8 @@ from sqlalchemy.orm import Session
 
 from warehouse_inventory_backend.common.exceptions import NotFoundError
 from warehouse_inventory_backend.common.models import RecordStatus
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit
 from warehouse_inventory_backend.modules.warehouses.models import Warehouse
 from warehouse_inventory_backend.modules.warehouses.schemas import WarehouseUpdate
 
@@ -39,5 +41,6 @@ def update_warehouse(db: Session, warehouse_id: int, data: WarehouseUpdate) -> W
         warehouse.name = changes["name"]
     if "address" in changes:
         warehouse.address = changes["address"] or None  # null or "" clears it
+    record_audit(db, AuditAction.UPDATE, warehouse)
     db.commit()
     return warehouse

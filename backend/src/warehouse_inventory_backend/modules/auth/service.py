@@ -9,6 +9,8 @@ from warehouse_inventory_backend.common.exceptions import (
     UnauthorizedError,
 )
 from warehouse_inventory_backend.core.security import hash_password, verify_password
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit
 from warehouse_inventory_backend.modules.users.models import User, UserStatus
 
 
@@ -38,4 +40,5 @@ def change_password(db: Session, user: User, current_password: str, new_password
 
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
+    record_audit(db, AuditAction.CHANGE_PASSWORD, user)
     db.commit()

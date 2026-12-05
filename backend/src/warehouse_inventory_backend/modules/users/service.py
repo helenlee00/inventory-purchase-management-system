@@ -8,6 +8,8 @@ from warehouse_inventory_backend.common.exceptions import (
 )
 from warehouse_inventory_backend.common.schemas import PageParams, SortOrder
 from warehouse_inventory_backend.core.security import hash_password
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit
 from warehouse_inventory_backend.modules.users.models import Role, User, UserStatus
 from warehouse_inventory_backend.modules.users.schemas import (
     UserCreate,
@@ -70,6 +72,7 @@ def create_user(db: Session, data: UserCreate) -> User:
         must_change_password=True,  # the employee replaces the temporary password
     )
     db.add(user)
+    record_audit(db, AuditAction.CREATE, user)
     db.commit()
     return user
 
@@ -94,6 +97,7 @@ def update_user(db: Session, user_id: int, data: UserUpdate, actor: User) -> Use
         user.role = _get_role(db, changes.pop("role"))
     for field, value in changes.items():
         setattr(user, field, value)
+    record_audit(db, AuditAction.UPDATE, user)
     db.commit()
     return user
 
@@ -102,4 +106,5 @@ def reset_password(db: Session, user_id: int, temporary_password: str) -> None:
     user = get_user(db, user_id)
     user.password_hash = hash_password(temporary_password)
     user.must_change_password = True
+    record_audit(db, AuditAction.RESET_PASSWORD, user)
     db.commit()

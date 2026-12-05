@@ -10,6 +10,8 @@ from warehouse_inventory_backend.common.exceptions import (
 )
 from warehouse_inventory_backend.common.models import RecordStatus
 from warehouse_inventory_backend.common.schemas import PageParams
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit
 from warehouse_inventory_backend.modules.inventory.models import MovementType
 from warehouse_inventory_backend.modules.inventory.service import (
     InsufficientStockError,
@@ -151,6 +153,7 @@ def create_issue(db: Session, data: StockIssueCreate, user_id: int) -> StockIssu
     )
     _check_type_rules(issue)
     db.add(issue)
+    record_audit(db, AuditAction.CREATE, issue, reason=issue.reason)
     db.commit()
     return issue
 
@@ -170,6 +173,7 @@ def update_issue(db: Session, issue_id: int, data: StockIssueUpdate) -> StockIss
     if data.lines is not None:
         issue.lines = _build_lines(db, data.lines)  # old lines are deleted
     _check_type_rules(issue)
+    record_audit(db, AuditAction.UPDATE, issue, reason=issue.reason)
     db.commit()
     return issue
 
@@ -178,11 +182,12 @@ def confirm_issue(db: Session, issue_id: int, user_id: int) -> StockIssue:
     """Take every line out of stock and lock the issue, all in one transaction
     (NFR-020). If any line has not enough stock, nothing is taken out (BR-03)."""
     issue = _lock_draft(db, issue_id)
+    stock = {}  # stock before/after of every product, for the audit log
     for index, line in enumerate(issue.lines):
         # A product may have been deactivated since the draft was saved.
         _check_product(line.product, index)
         try:
-            apply_stock_change(
+            movement = apply_stock_change(
                 db,
                 product_id=line.product_id,
                 warehouse_id=issue.warehouse_id,
@@ -199,10 +204,15 @@ def confirm_issue(db: Session, issue_id: int, user_id: int) -> StockIssue:
                 f" {error.details['requested']:g} requested",
                 details={**error.details, "field": f"lines.{index}.quantity"},
             ) from error
+        stock[f"stock.{line.sku}"] = {
+            "old": movement.balance_after - movement.quantity_change,
+            "new": movement.balance_after,
+        }
 
     issue.status = IssueStatus.CONFIRMED
     issue.confirmed_by = user_id
     issue.confirmed_at = datetime.now(UTC)
+    record_audit(db, AuditAction.CONFIRM, issue, reason=issue.reason, extra_changes=stock)
     db.commit()
     return issue
 
@@ -211,5 +221,6 @@ def cancel_issue(db: Session, issue_id: int) -> StockIssue:
     """Drop a draft. It is kept (not deleted) so the history stays complete."""
     issue = _lock_draft(db, issue_id)
     issue.status = IssueStatus.CANCELLED
+    record_audit(db, AuditAction.CANCEL, issue, reason=issue.reason)
     db.commit()
     return issue

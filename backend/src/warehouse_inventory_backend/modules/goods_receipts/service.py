@@ -10,6 +10,8 @@ from warehouse_inventory_backend.common.exceptions import (
 )
 from warehouse_inventory_backend.common.models import RecordStatus
 from warehouse_inventory_backend.common.schemas import PageParams
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit
 from warehouse_inventory_backend.modules.goods_receipts.models import (
     GoodsReceipt,
     GoodsReceiptLine,
@@ -142,6 +144,7 @@ def create_receipt(db: Session, data: GoodsReceiptCreate, user_id: int) -> Goods
         lines=_build_lines(db, data.lines),
     )
     db.add(receipt)
+    record_audit(db, AuditAction.CREATE, receipt)
     db.commit()
     return receipt
 
@@ -158,6 +161,7 @@ def update_receipt(db: Session, receipt_id: int, data: GoodsReceiptUpdate) -> Go
         receipt.note = data.note
     if data.lines is not None:
         receipt.lines = _build_lines(db, data.lines)  # old lines are deleted
+    record_audit(db, AuditAction.UPDATE, receipt)
     db.commit()
     return receipt
 
@@ -167,9 +171,10 @@ def confirm_receipt(db: Session, receipt_id: int, user_id: int) -> GoodsReceipt:
     receipt = _lock_draft(db, receipt_id)
     # The supplier or a product may have been deactivated since the draft was saved.
     _get_usable_supplier(db, receipt.supplier_id)
+    stock = {}  # stock before/after of every product, for the audit log
     for index, line in enumerate(receipt.lines):
         _check_product(line.product, index)
-        apply_stock_change(
+        movement = apply_stock_change(
             db,
             product_id=line.product_id,
             warehouse_id=receipt.warehouse_id,
@@ -179,10 +184,15 @@ def confirm_receipt(db: Session, receipt_id: int, user_id: int) -> GoodsReceipt:
             document_id=receipt.id,
             note=receipt.code,
         )
+        stock[f"stock.{line.sku}"] = {
+            "old": movement.balance_after - movement.quantity_change,
+            "new": movement.balance_after,
+        }
 
     receipt.status = ReceiptStatus.CONFIRMED
     receipt.confirmed_by = user_id
     receipt.confirmed_at = datetime.now(UTC)
+    record_audit(db, AuditAction.CONFIRM, receipt, extra_changes=stock)
     db.commit()
     return receipt
 
@@ -191,5 +201,6 @@ def cancel_receipt(db: Session, receipt_id: int) -> GoodsReceipt:
     """Drop a draft. It is kept (not deleted) so the history stays complete."""
     receipt = _lock_draft(db, receipt_id)
     receipt.status = ReceiptStatus.CANCELLED
+    record_audit(db, AuditAction.CANCEL, receipt)
     db.commit()
     return receipt

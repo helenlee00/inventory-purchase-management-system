@@ -4,6 +4,8 @@ from sqlalchemy.orm import Session
 from warehouse_inventory_backend.common.exceptions import NotFoundError
 from warehouse_inventory_backend.common.models import RecordStatus
 from warehouse_inventory_backend.common.schemas import PageParams, SortOrder
+from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
+from warehouse_inventory_backend.modules.audit_logs.service import record_audit, status_action
 from warehouse_inventory_backend.modules.suppliers.models import Supplier
 from warehouse_inventory_backend.modules.suppliers.schemas import (
     OPTIONAL_FIELDS,
@@ -52,6 +54,7 @@ def get_supplier(db: Session, supplier_id: int) -> Supplier:
 def create_supplier(db: Session, data: SupplierCreate) -> Supplier:
     supplier = Supplier(**data.model_dump())
     db.add(supplier)
+    record_audit(db, AuditAction.CREATE, supplier)
     db.commit()
     return supplier
 
@@ -64,6 +67,7 @@ def update_supplier(db: Session, supplier_id: int, data: SupplierUpdate) -> Supp
     for field in OPTIONAL_FIELDS:
         if field in changes:
             setattr(supplier, field, changes[field])  # None clears the value
+    record_audit(db, AuditAction.UPDATE, supplier)
     db.commit()
     return supplier
 
@@ -71,5 +75,6 @@ def update_supplier(db: Session, supplier_id: int, data: SupplierUpdate) -> Supp
 def set_supplier_status(db: Session, supplier_id: int, status: RecordStatus) -> Supplier:
     supplier = get_supplier(db, supplier_id)
     supplier.status = status
+    record_audit(db, status_action(status), supplier)
     db.commit()
     return supplier
