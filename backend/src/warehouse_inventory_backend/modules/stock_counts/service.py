@@ -91,15 +91,20 @@ def list_counts(
     params: PageParams,
     product_id: int | None,
     status: CountStatus | None,
+    adjusted: bool | None,
     date_from: date | None,
     date_to: date | None,
 ) -> tuple[list[StockCount], int]:
-    """Newest first."""
+    """Newest first. `adjusted=false` with `status=COMPLETED` lists the counts that
+    still wait for a stock adjustment."""
     stmt = select(StockCount)
     if product_id is not None:
         stmt = stmt.where(StockCount.lines.any(StockCountLine.product_id == product_id))
     if status:
         stmt = stmt.where(StockCount.status == status)
+    if adjusted is not None:
+        has_adjustment = StockCount.adjustment.has()
+        stmt = stmt.where(has_adjustment if adjusted else ~has_adjustment)
     if date_from:
         stmt = stmt.where(StockCount.count_date >= date_from)
     if date_to:

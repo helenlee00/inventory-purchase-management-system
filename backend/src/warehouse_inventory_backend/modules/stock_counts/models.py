@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -10,6 +11,9 @@ from warehouse_inventory_backend.core.database import Base
 from warehouse_inventory_backend.modules.inventory.models import QUANTITY
 from warehouse_inventory_backend.modules.products.models import Product
 from warehouse_inventory_backend.modules.users.models import User
+
+if TYPE_CHECKING:
+    from warehouse_inventory_backend.modules.stock_adjustments.models import StockAdjustment
 
 
 class CountStatus(StrEnum):
@@ -42,6 +46,8 @@ class StockCount(TimestampMixin, Base):
     lines: Mapped[list["StockCountLine"]] = relationship(
         cascade="all, delete-orphan", order_by="StockCountLine.id", lazy="selectin"
     )
+    # The adjustment made from this count, if any (read only: set by stock_adjustments).
+    adjustment: Mapped["StockAdjustment | None"] = relationship(viewonly=True, lazy="selectin")
 
     @property
     def code(self) -> str:
@@ -51,6 +57,10 @@ class StockCount(TimestampMixin, Base):
     @property
     def created_by_name(self) -> str:
         return self.creator.full_name
+
+    @property
+    def adjustment_id(self) -> int | None:
+        return self.adjustment.id if self.adjustment else None
 
     @property
     def counted_lines(self) -> int:
