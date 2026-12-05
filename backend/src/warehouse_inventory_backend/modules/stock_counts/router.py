@@ -31,10 +31,13 @@ def list_counts(
     pagination: Pagination,
     product_id: int | None = None,
     status: CountStatus | None = None,
+    adjusted: bool | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> Page[StockCountRead]:
-    items, total = service.list_counts(db, pagination, product_id, status, date_from, date_to)
+    items, total = service.list_counts(
+        db, pagination, product_id, status, adjusted, date_from, date_to
+    )
     return Page[StockCountRead].create(items, total, pagination)
 
 

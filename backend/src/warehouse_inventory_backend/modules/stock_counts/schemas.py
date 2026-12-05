@@ -75,6 +75,7 @@ class StockCountRead(BaseModel):
     created_by_name: str
     completed_by: int | None
     completed_at: datetime | None
+    adjustment_id: int | None
     created_at: datetime
     updated_at: datetime
     lines: list[CountLineRead]
