@@ -10,6 +10,7 @@ from warehouse_inventory_backend.modules.categories import models as categories_
 from warehouse_inventory_backend.modules.goods_receipts import models as goods_receipts_models  # noqa: F401
 from warehouse_inventory_backend.modules.inventory import models as inventory_models  # noqa: F401
 from warehouse_inventory_backend.modules.products import models as products_models  # noqa: F401
+from warehouse_inventory_backend.modules.stock_counts import models as stock_counts_models  # noqa: F401
 from warehouse_inventory_backend.modules.stock_issues import models as stock_issues_models  # noqa: F401
 from warehouse_inventory_backend.modules.suppliers import models as suppliers_models  # noqa: F401
 
