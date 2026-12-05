@@ -29,9 +29,13 @@ def _label(obj: Any) -> str:
     return str(obj.id)
 
 
+# Fields shown for each line of a document, when the line has them.
+_LINE_FIELDS = ("sku", "quantity", "system_quantity", "counted_quantity")
+
+
 def _line(obj: Any) -> dict[str, Any]:
     """One line of a document, e.g. {"sku": "COCA", "quantity": 24}."""
-    return {"sku": getattr(obj, "sku", None), "quantity": getattr(obj, "quantity", None)}
+    return {field: getattr(obj, field) for field in _LINE_FIELDS if hasattr(obj, field)}
 
 
 def _changes(entity: Any) -> dict[str, Any]:
