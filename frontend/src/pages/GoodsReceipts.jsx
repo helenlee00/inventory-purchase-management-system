@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -11,50 +11,28 @@ import {
   Trash2,
 } from "lucide-react";
 
-import { getMockProducts } from "../services/mockCatalog";
+import { getApiErrorMessage } from "../services/api";
 import {
-  initialInventory,
-  initialMovements,
-} from "../data/inventory";
-import { getMockWarehouses } from "../services/mockWarehouses";
-import { getMockSuppliers } from "../services/mockSuppliers";
-import { initialGoodsReceipts } from "../data/goodsReceipts";
-import { useAuth } from "../context/AuthContext";
-import { addMockAuditLog } from "../services/mockAuditLogs";
+  cancelGoodsReceipt,
+  confirmGoodsReceipt,
+  createGoodsReceipt,
+  listGoodsReceipts,
+  listReceiptProducts,
+  listReceiptSuppliers,
+  listReceiptWarehouses,
+  updateGoodsReceipt,
+} from "../services/goodsReceiptsApi";
 
-const STORAGE_KEY = "goodsReceipts";
-const INVENTORY_KEY = "inventoryBalances";
-const MOVEMENTS_KEY = "inventoryMovements";
 const TODAY = new Date().toISOString().slice(0, 10);
 
-function readLocalData(key, fallback) {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeLocalData(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
-}
-
-function loadReceipts() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : initialGoodsReceipts;
-  } catch {
-    return initialGoodsReceipts;
-  }
-}
-
 function GoodsReceipts() {
-  const { currentUser } = useAuth();
-  const [receipts, setReceipts] = useState(loadReceipts);
-  const [products] = useState(() => getMockProducts());
-  const [warehouses] = useState(() => getMockWarehouses().filter((warehouse) => warehouse.status === "ACTIVE"));
-  const [suppliers] = useState(() => getMockSuppliers().filter((supplier) => supplier.status === "ACTIVE"));
+  const [receipts, setReceipts] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [dateFrom, setDateFrom] = useState("");
@@ -64,7 +42,7 @@ function GoodsReceipts() {
   const [editingReceiptId, setEditingReceiptId] = useState(null);
 
   const [form, setForm] = useState({
-    supplier: "",
+    supplierId: "",
     warehouseId: "",
     date: TODAY,
     note: "",
@@ -77,10 +55,57 @@ function GoodsReceipts() {
     ],
   });
 
-  const saveReceipts = (updated) => {
-    setReceipts(updated);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-  };
+  const loadReceipts = useCallback(async () => {
+    try {
+      const params = {};
+      if (statusFilter !== "All") params.status = statusFilter;
+      if (dateFrom) params.date_from = dateFrom;
+      if (dateTo) params.date_to = dateTo;
+      setReceipts(await listGoodsReceipts(params));
+      setError("");
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, "Unable to load goods receipts."));
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, dateFrom, dateTo]);
+
+  useEffect(() => {
+    let active = true;
+    const params = {};
+    if (statusFilter !== "All") params.status = statusFilter;
+    if (dateFrom) params.date_from = dateFrom;
+    if (dateTo) params.date_to = dateTo;
+    listGoodsReceipts(params)
+      .then((rows) => {
+        if (!active) return;
+        setReceipts(rows);
+        setError("");
+      })
+      .catch((requestError) => {
+        if (active) setError(getApiErrorMessage(requestError, "Unable to load goods receipts."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [statusFilter, dateFrom, dateTo]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([listReceiptProducts(), listReceiptSuppliers(), listReceiptWarehouses()])
+      .then(([productRows, supplierRows, warehouseRows]) => {
+        if (!active) return;
+        setProducts(productRows);
+        setSuppliers(supplierRows);
+        setWarehouses(warehouseRows);
+        setForm((current) => ({ ...current, warehouseId: current.warehouseId || String(warehouseRows[0]?.id || "") }));
+      })
+      .catch((requestError) => {
+        if (active) setError(getApiErrorMessage(requestError, "Unable to load receipt form data."));
+      });
+    return () => { active = false; };
+  }, []);
 
   const filteredReceipts = useMemo(() => {
     return receipts.filter((receipt) => {
@@ -88,13 +113,9 @@ function GoodsReceipts() {
       const matchesSearch =
         `${receipt.id} ${receipt.supplier} ${receipt.date} ${itemText}`.toLowerCase().includes(searchTerm.trim().toLowerCase());
 
-      const matchesStatus =
-        statusFilter === "All" || receipt.status === statusFilter;
-      const matchesDate = (!dateFrom || receipt.date >= dateFrom) && (!dateTo || receipt.date <= dateTo);
-
-      return matchesSearch && matchesStatus && matchesDate;
+      return matchesSearch;
     });
-  }, [receipts, searchTerm, statusFilter, dateFrom, dateTo]);
+  }, [receipts, searchTerm]);
 
   const totalReceipts = receipts.length;
   const confirmedReceipts = receipts.filter(
@@ -106,8 +127,8 @@ function GoodsReceipts() {
 
   const resetForm = () => {
     setForm({
-      supplier: "",
-      warehouseId: "",
+      supplierId: "",
+      warehouseId: String(warehouses[0]?.id || ""),
       date: TODAY,
       note: "",
       items: [{ productId: "", quantity: "", purchasePrice: "" }],
@@ -122,9 +143,9 @@ function GoodsReceipts() {
 
   const openEditDraft = (receipt) => {
     if (receipt.status !== "DRAFT") return;
-    setEditingReceiptId(receipt.id);
+    setEditingReceiptId(receipt.receiptId);
     setForm({
-      supplier: receipt.supplier,
+      supplierId: String(receipt.supplierId),
       warehouseId: receipt.warehouseId,
       date: receipt.date,
       note: receipt.note || "",
@@ -164,90 +185,40 @@ function GoodsReceipts() {
     }));
   };
 
-  const getNextReceiptId = () => {
-    const numbers = receipts
-      .map((receipt) => Number(receipt.id.replace("GR-", "")))
-      .filter(Number.isFinite);
-
-    const next = Math.max(0, ...numbers) + 1;
-    return `GR-${String(next).padStart(3, "0")}`;
-  };
-
-  const confirmReceiptDocument = (receipt, isNew = false) => {
-    if (receipt.status !== "DRAFT") return false;
-    if (!suppliers.some((supplier) => supplier.name === receipt.supplier) ||
-      !warehouses.some((warehouse) => warehouse.id === receipt.warehouseId)) {
-      alert("This draft references an inactive supplier or warehouse. Update the draft before confirming.");
-      return false;
-    }
-    if (!window.confirm(`Confirm ${receipt.id}? This will increase inventory at ${getWarehouseName(receipt.warehouseId)}.`)) return false;
-
-    const currentInventory = readLocalData(INVENTORY_KEY, initialInventory);
-    const currentMovements = readLocalData(MOVEMENTS_KEY, initialMovements);
-    const updatedInventory = currentInventory.map((row) => ({ ...row }));
-    const updatedMovements = [...currentMovements];
-
-    for (const item of receipt.items) {
-      const product = products.find((candidate) => Number(candidate.id) === Number(item.productId));
-      if (!product || product.status !== "Active") {
-        alert(`Product ${item.productName} is no longer active. Update the draft before confirming.`);
-        return false;
-      }
-      const existingBalance = updatedInventory.find((row) =>
-        Number(row.productId) === Number(item.productId) && row.warehouseId === receipt.warehouseId
-      );
-      if (existingBalance) {
-        existingBalance.quantity = Number(existingBalance.quantity) + Number(item.quantity);
-      } else {
-        const nextBalanceId = Math.max(0, ...updatedInventory.map((row) => Number(row.id) || 0)) + 1;
-        updatedInventory.push({ id: nextBalanceId, productId: Number(item.productId), warehouseId: receipt.warehouseId, quantity: Number(item.quantity) });
-      }
-      const nextMovementId = Math.max(0, ...updatedMovements.map((movement) => Number(movement.id) || 0)) + 1;
-      updatedMovements.push({ id: nextMovementId, productId: Number(item.productId), warehouseId: receipt.warehouseId, type: "GOODS_RECEIPT", quantityChange: Number(item.quantity), reference: receipt.id, date: receipt.date, note: receipt.note || `Goods received from ${receipt.supplier}` });
-    }
-
-    const confirmedReceipt = { ...receipt, status: "CONFIRMED", confirmedAt: new Date().toISOString() };
-    const updatedReceipts = isNew
-      ? [confirmedReceipt, ...receipts]
-      : receipts.map((item) => item.id === receipt.id ? confirmedReceipt : item);
+  const confirmReceiptDocument = async (receipt) => {
+    if (receipt.status !== "DRAFT") return;
+    if (!window.confirm(`Confirm ${receipt.id}? The backend will update stock and movement history.`)) return;
+    setSaving(true);
+    setError("");
     try {
-      writeLocalData(INVENTORY_KEY, updatedInventory);
-      writeLocalData(MOVEMENTS_KEY, updatedMovements);
-      saveReceipts(updatedReceipts);
-      addMockAuditLog({ action: "CONFIRM", entityType: "GOODS_RECEIPT", entityId: receipt.id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", reason: receipt.note, beforeAfter: receipt.items });
-    } catch (error) {
-      console.error("Unable to save goods receipt:", error);
-      alert("The receipt could not be saved. Please check browser storage and try again.");
-      return false;
+      await confirmGoodsReceipt(receipt.receiptId);
+      await loadReceipts();
+      setSelectedReceipt(null);
+      setShowModal(false);
+      resetForm();
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, "Unable to confirm goods receipt."));
+    } finally {
+      setSaving(false);
     }
-    setShowModal(false);
-    setSelectedReceipt(null);
-    resetForm();
-    alert("Goods receipt confirmed. Inventory balances and movement history have been updated.");
-    return true;
   };
 
-  const handleCreateReceipt = (confirmNow = false) => {
-    if (!form.supplier || !form.warehouseId || !form.date) {
+  const handleCreateReceipt = async (confirmNow = false) => {
+    if (!form.supplierId || !form.warehouseId || !form.date) {
       alert("Please select a supplier, warehouse, and receipt date.");
       return;
     }
-    if (!suppliers.some((supplier) => supplier.name === form.supplier) ||
-      !warehouses.some((warehouse) => warehouse.id === form.warehouseId)) {
-      alert("Select an active supplier and warehouse.");
+    if (form.date > TODAY) {
+      alert("Receipt date cannot be in the future.");
       return;
     }
-
     if (form.items.length === 0) {
       alert("A receipt must contain at least one product.");
       return;
     }
 
     const items = form.items.map((item) => {
-      const product = products.find(
-        (p) => Number(p.id) === Number(item.productId)
-      );
-
+      const product = products.find((candidate) => Number(candidate.id) === Number(item.productId));
       return {
         productId: Number(item.productId),
         sku: product?.sku || "",
@@ -256,60 +227,60 @@ function GoodsReceipts() {
         purchasePrice: Number(item.purchasePrice),
       };
     });
-
-    const invalidItem = items.some(
-      (item) =>
-        !Number.isInteger(item.productId) ||
-        !products.some((product) => Number(product.id) === item.productId && product.status === "Active") ||
-        !Number.isInteger(item.quantity) ||
-        item.quantity <= 0 ||
-        !Number.isFinite(item.purchasePrice) ||
-        item.purchasePrice < 0
+    const invalidItem = items.some((item) =>
+      !Number.isInteger(item.productId) ||
+      !products.some((product) => Number(product.id) === item.productId && product.status === "ACTIVE") ||
+      !Number.isFinite(item.quantity) || item.quantity <= 0 ||
+      !Number.isFinite(item.purchasePrice) || item.purchasePrice < 0
     );
-
     if (invalidItem) {
-      alert("Please select valid products and enter a whole-number quantity greater than 0 and a valid purchase price.");
+      alert("Please select active products and enter a quantity greater than 0 and a valid purchase price.");
       return;
     }
-
     const productIds = items.map((item) => item.productId);
     if (new Set(productIds).size !== productIds.length) {
       alert("A product can only appear once in a receipt. Please combine duplicate product lines.");
       return;
     }
 
-    const existingDraft = receipts.find((receipt) => receipt.id === editingReceiptId && receipt.status === "DRAFT");
-    const draftReceipt = {
-      id: existingDraft?.id || getNextReceiptId(),
-      supplier: form.supplier,
+    const receiptData = {
+      supplierId: Number(form.supplierId),
       warehouseId: form.warehouseId,
       date: form.date,
       note: form.note.trim(),
       items,
-      status: "DRAFT",
     };
-
-    if (confirmNow) {
-      confirmReceiptDocument(draftReceipt, !existingDraft);
-      return;
+    setSaving(true);
+    setError("");
+    try {
+      const savedReceipt = editingReceiptId
+        ? await updateGoodsReceipt(editingReceiptId, receiptData)
+        : await createGoodsReceipt(receiptData);
+      if (confirmNow) await confirmGoodsReceipt(savedReceipt.receiptId);
+      await loadReceipts();
+      setShowModal(false);
+      setSelectedReceipt(null);
+      resetForm();
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, "Unable to save goods receipt."));
+    } finally {
+      setSaving(false);
     }
-
-    const updatedReceipts = existingDraft
-      ? receipts.map((receipt) => receipt.id === existingDraft.id ? draftReceipt : receipt)
-      : [draftReceipt, ...receipts];
-    saveReceipts(updatedReceipts);
-    addMockAuditLog({ action: existingDraft ? "UPDATE_DRAFT" : "CREATE_DRAFT", entityType: "GOODS_RECEIPT", entityId: draftReceipt.id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", reason: draftReceipt.note });
-    setShowModal(false);
-    resetForm();
-    alert(existingDraft ? "Draft updated successfully. Inventory has not been changed." : "Draft saved successfully. Inventory has not been changed.");
   };
 
-  const deleteDraftReceipt = (receipt) => {
-    if (receipt.status !== "DRAFT" || !window.confirm(`Delete draft ${receipt.id}? Confirmed receipts cannot be deleted.`)) return;
-    const updatedReceipts = receipts.filter((item) => item.id !== receipt.id);
-    saveReceipts(updatedReceipts);
-    addMockAuditLog({ action: "DELETE_DRAFT", entityType: "GOODS_RECEIPT", entityId: receipt.id, performedBy: currentUser?.fullName || currentUser?.username || "Current User" });
-    setSelectedReceipt(null);
+  const cancelDraftReceipt = async (receipt) => {
+    if (receipt.status !== "DRAFT" || !window.confirm(`Cancel draft ${receipt.id}? It will remain in receipt history.`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      await cancelGoodsReceipt(receipt.receiptId);
+      await loadReceipts();
+      setSelectedReceipt(null);
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, "Unable to cancel draft."));
+    } finally {
+      setSaving(false);
+    }
   };
 
 
@@ -319,17 +290,17 @@ function GoodsReceipts() {
       currency: "USD",
     }).format(value || 0);
 
-  const getReceiptTotal = (receipt) =>
-    receipt.items.reduce(
+  const getReceiptTotal = (receipt) => receipt.totalAmount ?? receipt.items.reduce(
       (sum, item) => sum + item.quantity * item.purchasePrice,
       0
     );
 
   const getWarehouseName = (warehouseId) =>
-    warehouses.find((w) => w.id === warehouseId)?.name || warehouseId;
+    warehouses.find((warehouse) => Number(warehouse.id) === Number(warehouseId))?.name || warehouseId;
 
   return (
     <div className="space-y-6">
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
       {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -401,6 +372,7 @@ function GoodsReceipts() {
               <option value="All">All statuses</option>
               <option value="CONFIRMED">Confirmed</option>
               <option value="DRAFT">Draft</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </div>
         </div>
@@ -421,6 +393,7 @@ function GoodsReceipts() {
             </thead>
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {loading && <tr><td colSpan="8" className="px-5 py-10 text-center text-slate-400">Loading receipts…</td></tr>}
               {filteredReceipts.map((receipt) => (
                 <tr key={receipt.id}>
                   <td className="px-5 py-4 font-semibold text-blue-600">
@@ -456,7 +429,7 @@ function GoodsReceipts() {
                 </tr>
               ))}
 
-              {filteredReceipts.length === 0 && (
+              {!loading && filteredReceipts.length === 0 && (
                 <tr>
                   <td
                     colSpan="8"
@@ -493,15 +466,16 @@ function GoodsReceipts() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <FormField label="Supplier *">
                   <select
-                    value={form.supplier}
+                    value={form.supplierId}
                     onChange={(e) =>
-                      setForm({ ...form, supplier: e.target.value })
+                      setForm({ ...form, supplierId: e.target.value })
                     }
                     className="form-input"
+                    disabled={saving}
                   >
                     <option value="">Select supplier</option>
                     {suppliers.map((supplier) => (
-                      <option key={supplier.id} value={supplier.name}>
+                      <option key={supplier.id} value={supplier.id}>
                         {supplier.name}
                       </option>
                     ))}
@@ -515,6 +489,7 @@ function GoodsReceipts() {
                       setForm({ ...form, warehouseId: e.target.value })
                     }
                     className="form-input"
+                    disabled
                   >
                     <option value="">Select warehouse</option>
                     {warehouses.map((warehouse) => (
@@ -528,6 +503,7 @@ function GoodsReceipts() {
                 <FormField label="Receipt Date *">
                   <input
                     type="date"
+                    max={TODAY}
                     value={form.date}
                     onChange={(e) =>
                       setForm({ ...form, date: e.target.value })
@@ -566,7 +542,7 @@ function GoodsReceipts() {
                         >
                           <option value="">Select product</option>
                           {products
-                            .filter((product) => product.status === "Active")
+                            .filter((product) => product.status === "ACTIVE")
                             .map((product) => (
                               <option key={product.id} value={product.id}>
                                 {product.sku} - {product.name}
@@ -579,7 +555,7 @@ function GoodsReceipts() {
                         <input
                           type="number"
                           min="1"
-                          step="1"
+                          step="0.001"
                           value={item.quantity}
                           onChange={(e) =>
                             updateItem(index, "quantity", e.target.value)
@@ -630,18 +606,20 @@ function GoodsReceipts() {
 
               <div className="flex flex-col-reverse justify-end gap-3 border-t border-slate-200 pt-4 dark:border-slate-800 sm:flex-row">
                 <button
-                  onClick={() => setShowModal(false)}
+                  onClick={() => { setShowModal(false); resetForm(); }}
+                  disabled={saving}
                   className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={() => handleCreateReceipt(false)}
+                  disabled={saving}
                   className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-600"
                 >
                   {editingReceiptId ? "Update Draft" : "Save Draft"}
                 </button>
-                <button onClick={() => handleCreateReceipt(true)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                <button onClick={() => handleCreateReceipt(true)} disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
                   {editingReceiptId ? "Update and Confirm" : "Confirm Receipt"}
                 </button>
               </div>
@@ -733,9 +711,9 @@ function GoodsReceipts() {
               <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
                 {selectedReceipt.status === "DRAFT" && (
                   <>
-                    <button onClick={() => openEditDraft(selectedReceipt)} className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600">Edit Draft</button>
-                    <button onClick={() => deleteDraftReceipt(selectedReceipt)} className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-600">Delete Draft</button>
-                    <button onClick={() => confirmReceiptDocument(selectedReceipt)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Confirm Receipt</button>
+                    <button onClick={() => openEditDraft(selectedReceipt)} disabled={saving} className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-600">Edit Draft</button>
+                    <button onClick={() => cancelDraftReceipt(selectedReceipt)} disabled={saving} className="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-600">Cancel Draft</button>
+                    <button onClick={() => confirmReceiptDocument(selectedReceipt)} disabled={saving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Confirm Receipt</button>
                   </>
                 )}
                 <button onClick={() => setSelectedReceipt(null)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 dark:border-slate-700 dark:text-slate-300">Close</button>
@@ -766,16 +744,19 @@ function SummaryCard({ title, value, icon }) {
 
 function StatusBadge({ status }) {
   const confirmed = status === "CONFIRMED";
+  const cancelled = status === "CANCELLED";
 
   return (
     <span
       className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${
         confirmed
           ? "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300"
-          : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+          : cancelled
+            ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+            : "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
       }`}
     >
-      {confirmed ? "Confirmed" : "Draft"}
+      {confirmed ? "Confirmed" : cancelled ? "Cancelled" : "Draft"}
     </span>
   );
 }

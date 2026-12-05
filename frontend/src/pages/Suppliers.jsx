@@ -1,18 +1,45 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Plus, Search, Truck, XCircle } from "lucide-react";
 import SupplierModal from "../components/suppliers/SupplierModal";
 import SupplierTable from "../components/suppliers/SupplierTable";
-import { getMockProducts, saveMockProducts } from "../services/mockCatalog";
-import { getMockSuppliers, saveMockSuppliers } from "../services/mockSuppliers";
-import { useAuth } from "../context/AuthContext";
-import { addMockAuditLog } from "../services/mockAuditLogs";
+import { getApiErrorMessage } from "../services/api";
+import { createSupplier, listSuppliers, setSupplierStatus, updateSupplier } from "../services/suppliersApi";
 
 function Suppliers() {
-  const { currentUser } = useAuth();
-  const [suppliers, setSuppliers] = useState(() => getMockSuppliers());
+  const [suppliers, setSuppliers] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editingSupplier, setEditingSupplier] = useState(null);
+
+  const fetchSuppliers = useCallback(() => listSuppliers(), []);
+
+  useEffect(() => {
+    let active = true;
+    fetchSuppliers()
+      .then((result) => {
+        if (!active) return;
+        setSuppliers(result.suppliers);
+        setTotal(result.total);
+        setError("");
+      })
+      .catch((requestError) => {
+        if (active) setError(getApiErrorMessage(requestError, "Unable to load suppliers."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [fetchSuppliers]);
+
+  const refreshSuppliers = async () => {
+    const result = await fetchSuppliers();
+    setSuppliers(result.suppliers);
+    setTotal(result.total);
+    setError("");
+  };
 
   const filteredSuppliers = useMemo(() => suppliers.filter((supplier) => {
     const searchable = [supplier.name, supplier.contactPerson, supplier.phone, supplier.email, supplier.address].join(" ").toLowerCase();
@@ -21,50 +48,30 @@ function Suppliers() {
   }), [suppliers, search, statusFilter]);
 
   const activeCount = suppliers.filter((supplier) => supplier.status === "ACTIVE").length;
-  const inactiveCount = suppliers.length - activeCount;
+  const inactiveCount = suppliers.filter((supplier) => supplier.status === "INACTIVE").length;
 
-  const saveSupplier = (form) => {
-    const duplicate = suppliers.some((supplier) =>
-      supplier.name.toLowerCase() === form.name.toLowerCase() &&
-      supplier.id !== editingSupplier?.id
-    );
-    if (duplicate) return { error: "A supplier with this name already exists." };
-
-    let updated;
-    if (editingSupplier) {
-      updated = suppliers.map((supplier) => supplier.id === editingSupplier.id
-        ? { ...supplier, ...form }
-        : supplier);
-      if (editingSupplier.name !== form.name) {
-        const products = getMockProducts();
-        saveMockProducts(products.map((product) => product.supplier === editingSupplier.name
-          ? { ...product, supplier: form.name }
-          : product));
-      }
-    } else {
-      updated = [{
-        ...form,
-        id: `SUP-${Date.now()}`,
-        status: "ACTIVE",
-        createdAt: new Date().toISOString().slice(0, 10),
-      }, ...suppliers];
+  const saveSupplier = async (form) => {
+    try {
+      if (editingSupplier) await updateSupplier(editingSupplier.id, form);
+      else await createSupplier(form);
+      await refreshSuppliers();
+      return { success: true };
+    } catch (requestError) {
+      return { error: getApiErrorMessage(requestError, "Unable to save supplier.") };
     }
-
-    setSuppliers(updated);
-    saveMockSuppliers(updated);
-    addMockAuditLog({ action: editingSupplier ? "UPDATE" : "CREATE", entityType: "SUPPLIER", entityId: editingSupplier?.id || updated[0].id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", beforeAfter: editingSupplier ? { before: editingSupplier, after: { ...editingSupplier, ...form } } : updated[0] });
-    setEditingSupplier(null);
-    return { success: true };
   };
 
-  const toggleStatus = (supplier) => {
-    const nextStatus = supplier.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    const action = nextStatus === "ACTIVE" ? "reactivate" : "deactivate";
+  const toggleStatus = async (supplier) => {
+    const active = supplier.status !== "ACTIVE";
+    const action = active ? "reactivate" : "deactivate";
     if (!window.confirm(`Are you sure you want to ${action} “${supplier.name}”? Supplier records are retained for history.`)) return;
-    const updated = suppliers.map((item) => item.id === supplier.id ? { ...item, status: nextStatus } : item);
-    setSuppliers(updated);
-    saveMockSuppliers(updated);
-    addMockAuditLog({ action: nextStatus === "ACTIVE" ? "REACTIVATE" : "DEACTIVATE", entityType: "SUPPLIER", entityId: supplier.id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", beforeAfter: { before: supplier.status, after: nextStatus } });
+    setError("");
+    try {
+      await setSupplierStatus(supplier.id, active);
+      await refreshSuppliers();
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, `Unable to ${action} supplier.`));
+    }
   };
 
   const cardClass = "rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900";
@@ -76,8 +83,10 @@ function Suppliers() {
         <button onClick={() => setEditingSupplier(false)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"><Plus size={18} />Create Supplier</button>
       </div>
 
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{error}</div>}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard title="Total Suppliers" value={suppliers.length} icon={Truck} className={cardClass} />
+        <StatCard title="Total Suppliers" value={total} icon={Truck} className={cardClass} />
         <StatCard title="Active Suppliers" value={activeCount} icon={CheckCircle2} className={cardClass} />
         <StatCard title="Inactive Suppliers" value={inactiveCount} icon={XCircle} className={cardClass} />
       </div>
@@ -87,8 +96,8 @@ function Suppliers() {
           <div className="relative w-full sm:max-w-md"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search supplier, contact, phone or email..." className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></div>
           <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"><option value="ALL">All statuses</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select>
         </div>
-        <div className="px-5 py-3 text-sm text-slate-400">Showing {filteredSuppliers.length} of {suppliers.length} suppliers</div>
-        <SupplierTable suppliers={filteredSuppliers} onEdit={setEditingSupplier} onToggleStatus={toggleStatus} />
+        <div className="px-5 py-3 text-sm text-slate-400">{loading ? "Loading suppliers…" : `Showing ${filteredSuppliers.length} of ${total} suppliers`}</div>
+        {!loading && <SupplierTable suppliers={filteredSuppliers} onEdit={setEditingSupplier} onToggleStatus={toggleStatus} />}
       </section>
 
       {editingSupplier !== null && <SupplierModal supplier={editingSupplier || null} onClose={() => setEditingSupplier(null)} onSave={saveSupplier} />}

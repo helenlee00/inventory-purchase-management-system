@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Menu, Search, Bell, Sun, Moon, ChevronDown, LogOut, UserRound, KeyRound,
+  Menu, Search, Bell, Sun, Moon, ChevronDown, LogOut, UserRound, KeyRound, AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { getApiErrorMessage } from "../../services/api";
+import { listLowStockAlerts } from "../../services/stockAlertsApi";
 
 const roleLabels = {
   WH: "Warehouse Staff",
@@ -15,6 +17,54 @@ function Navbar({ onToggleSidebar, darkMode, onToggleTheme }) {
   const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [lowStockAlerts, setLowStockAlerts] = useState([]);
+  const [alertsLoading, setAlertsLoading] = useState(false);
+  const [alertsError, setAlertsError] = useState("");
+  const isManager = currentUser?.role === "MGR";
+
+  const refreshAlerts = useCallback(async () => {
+    try {
+      const alerts = await listLowStockAlerts();
+      setLowStockAlerts(alerts);
+      setAlertsError("");
+    } catch (error) {
+      setAlertsError(getApiErrorMessage(error, "Unable to load low-stock alerts."));
+    } finally {
+      setAlertsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isManager) return undefined;
+
+    let active = true;
+    let requestInProgress = false;
+    const loadAlerts = async () => {
+      if (requestInProgress) return;
+      requestInProgress = true;
+      try {
+        const alerts = await listLowStockAlerts();
+        if (active) {
+          setLowStockAlerts(alerts);
+          setAlertsError("");
+        }
+      } catch (error) {
+        if (active) setAlertsError(getApiErrorMessage(error, "Unable to load low-stock alerts."));
+      } finally {
+        requestInProgress = false;
+      }
+    };
+
+    loadAlerts();
+    const intervalId = window.setInterval(loadAlerts, 60_000);
+    window.addEventListener("focus", loadAlerts);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", loadAlerts);
+    };
+  }, [isManager]);
 
   const handleLogout = () => {
     logout();
@@ -45,9 +95,41 @@ function Navbar({ onToggleSidebar, darkMode, onToggleTheme }) {
         <button onClick={onToggleTheme} title="Toggle theme" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
           {darkMode ? <Sun size={20} /> : <Moon size={20} />}
         </button>
-        <button className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" title="Notifications">
-          <Bell size={20} />
-        </button>
+        {isManager && <div className="relative">
+          <button
+            onClick={() => {
+              const opening = !notificationsOpen;
+              setNotificationsOpen(opening);
+              if (opening) {
+                setAlertsLoading(true);
+                refreshAlerts();
+              }
+            }}
+            aria-label={lowStockAlerts.length ? `${lowStockAlerts.length} low-stock alerts` : "Notifications"}
+            aria-expanded={notificationsOpen}
+            className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            title="Low stock notifications"
+          >
+            <Bell size={20} />
+            {lowStockAlerts.length > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white">{lowStockAlerts.length > 99 ? "99+" : lowStockAlerts.length}</span>}
+          </button>
+          {notificationsOpen && <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:w-96 dark:border-slate-700 dark:bg-slate-900">
+            <div className="flex items-start justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+              <div><p className="font-semibold text-slate-800 dark:text-white">Low stock alerts</p><p className="mt-0.5 text-xs text-slate-500">Products below minimum stock</p></div>
+              {lowStockAlerts.length > 0 && <span className="rounded-full bg-red-50 px-2 py-1 text-xs font-semibold text-red-700 dark:bg-red-950/50 dark:text-red-300">{lowStockAlerts.length}</span>}
+            </div>
+            <div className="max-h-80 overflow-y-auto">
+              {alertsLoading && <p className="px-4 py-6 text-center text-sm text-slate-500">Checking inventory…</p>}
+              {!alertsLoading && alertsError && <p role="alert" className="px-4 py-6 text-center text-sm text-red-600">{alertsError}</p>}
+              {!alertsLoading && !alertsError && lowStockAlerts.length === 0 && <p className="px-4 py-6 text-center text-sm text-slate-500">No low-stock products right now.</p>}
+              {!alertsLoading && !alertsError && lowStockAlerts.map((alert) => <div key={alert.id} className="flex items-start gap-3 border-b border-slate-100 px-4 py-3 last:border-0 dark:border-slate-800">
+                <span className={`mt-0.5 rounded-lg p-2 ${alert.stockStatus === "OUT_OF_STOCK" ? "bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`}><AlertTriangle size={16} /></span>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-slate-800 dark:text-white">{alert.productName}</p><p className="mt-0.5 text-xs text-slate-500">{alert.sku} · {alert.stockStatus === "OUT_OF_STOCK" ? "Out of stock" : "Low stock"}</p><p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">Available: {alert.quantity} · Minimum: {alert.minimumStock}</p></div>
+              </div>)}
+            </div>
+            <p className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400 dark:border-slate-800">Alerts refresh automatically every minute.</p>
+          </div>}
+        </div>}
 
         <div className="relative ml-2 border-l border-slate-200 pl-4 dark:border-slate-700">
           <button onClick={() => setMenuOpen((open) => !open)} className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800">
