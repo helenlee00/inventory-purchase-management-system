@@ -3,6 +3,9 @@ from fastapi import APIRouter
 from warehouse_inventory_backend.common.schemas import ErrorResponse
 from warehouse_inventory_backend.modules.auth.router import router as auth_router
 from warehouse_inventory_backend.modules.categories.router import router as categories_router
+from warehouse_inventory_backend.modules.goods_receipts.router import (
+    router as goods_receipts_router,
+)
 from warehouse_inventory_backend.modules.health.router import router as health_router
 from warehouse_inventory_backend.modules.inventory.router import router as inventory_router
 from warehouse_inventory_backend.modules.products.router import router as products_router
@@ -32,3 +35,4 @@ api_router.include_router(suppliers_router)
 api_router.include_router(warehouses_router)
 api_router.include_router(products_router)
 api_router.include_router(inventory_router)
+api_router.include_router(goods_receipts_router)
