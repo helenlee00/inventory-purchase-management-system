@@ -1,7 +1,6 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { X, Package } from "lucide-react";
-import { categories, suppliers } from "../../data/products";
 
 const emptyForm = {
   name: "",
@@ -10,29 +9,22 @@ const emptyForm = {
   supplier: "",
   costPrice: "",
   sellingPrice: "",
-  stock: "",
+  minimumStock: "10",
   status: "Active",
   description: "",
 };
 
-function ProductModal({ mode, product, onClose, onSave }) {
-  const [form, setForm] = useState(emptyForm);
+function ProductModal({ mode, product, categories, suppliers, onClose, onSave }) {
+  const [form, setForm] = useState(() => product ? {
+    ...emptyForm,
+    ...product,
+    costPrice: String(product.costPrice ?? ""),
+    sellingPrice: String(product.sellingPrice ?? ""),
+    minimumStock: String(product.minimumStock ?? 10),
+  } : emptyForm);
+  const [error, setError] = useState("");
 
   const readOnly = mode === "view";
-
-  useEffect(() => {
-    if (product) {
-      setForm({
-        ...emptyForm,
-        ...product,
-        costPrice: String(product.costPrice ?? ""),
-        sellingPrice: String(product.sellingPrice ?? ""),
-        stock: String(product.stock ?? ""),
-      });
-    } else {
-      setForm(emptyForm);
-    }
-  }, [product, mode]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -41,17 +33,21 @@ function ProductModal({ mode, product, onClose, onSave }) {
       ...previous,
       [name]: value,
     }));
+    setError("");
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
 
-    onSave({
+    const result = onSave({
       ...form,
+      name: form.name.trim(),
+      sku: form.sku.trim().toUpperCase(),
+      minimumStock: Number(form.minimumStock),
       costPrice: Number(form.costPrice),
       sellingPrice: Number(form.sellingPrice),
-      stock: Number(form.stock),
     });
+    if (result?.error) setError(result.error);
   };
 
   const title = {
@@ -202,20 +198,21 @@ function ProductModal({ mode, product, onClose, onSave }) {
               />
             </div>
 
-            {mode === "add" && (
-              <div>
-                <label className={labelClass}>Initial Stock</label>
-                <input
-                  type="number"
-                  name="stock"
-                  min="0"
-                  value={form.stock}
-                  onChange={handleChange}
-                  className={inputClass}
-                  placeholder="0"
-                />
-              </div>
-            )}
+            <div>
+              <label className={labelClass}>Minimum Stock *</label>
+              <input
+                type="number"
+                name="minimumStock"
+                min="0"
+                step="1"
+                value={form.minimumStock}
+                onChange={handleChange}
+                className={inputClass}
+                required
+                disabled={readOnly}
+              />
+              <p className="mt-1 text-xs text-slate-400">Low stock means the current quantity is below this value.</p>
+            </div>
 
             <div>
               <label className={labelClass}>Product Status</label>
@@ -244,6 +241,8 @@ function ProductModal({ mode, product, onClose, onSave }) {
               />
             </div>
           </div>
+
+          {error && <p role="alert" className="mx-6 mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
           <div className="flex justify-end gap-3 border-t border-slate-100
             px-6 py-4 dark:border-slate-800">

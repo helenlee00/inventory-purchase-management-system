@@ -25,15 +25,15 @@ function DeleteProductModal({ product, onClose, onConfirm }) {
         </div>
 
         <h2 className="mt-4 text-lg font-bold text-slate-800 dark:text-white">
-          Delete Product?
+          Deactivate Product?
         </h2>
 
         <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
-          Are you sure you want to delete{" "}
+          Are you sure you want to deactivate{" "}
           <strong className="text-slate-800 dark:text-white">
             {product.name}
           </strong>
-          ? This action cannot be undone.
+          ? The product and its history will be kept. You can reactivate it later.
         </p>
 
         <div className="mt-6 flex justify-end gap-3">
@@ -51,7 +51,7 @@ function DeleteProductModal({ product, onClose, onConfirm }) {
             className="rounded-lg bg-red-600 px-4 py-2.5 text-sm
               font-semibold text-white hover:bg-red-700"
           >
-            Delete Product
+            Deactivate Product
           </button>
         </div>
       </div>
