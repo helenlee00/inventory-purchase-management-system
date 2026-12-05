@@ -30,7 +30,12 @@ class Settings(BaseSettings):
     )
 
     # JSON list in the env file, e.g. CORS_ORIGINS=["http://localhost:5173"]
-    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+    # Vite may be opened as localhost or 127.0.0.1: the browser treats them as different origins.
+    cors_origins: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
 
     # Auth (JWT). No defaulton purpose: vevery machine generates its own secret
     # (see README). Anyone holding this value can forge login tokens.

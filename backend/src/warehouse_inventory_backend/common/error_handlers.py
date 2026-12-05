@@ -6,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.responses import Response
 
 from warehouse_inventory_backend.common.exceptions import AppError
 
@@ -72,6 +74,21 @@ async def validation_exception_handler(
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return _error_response(500, "INTERNAL_SERVER_ERROR", "An unexpected error occurred")
+
+
+class UnhandledErrorMiddleware(BaseHTTPMiddleware):
+    """Turn unexpected errors into our JSON 500 *inside* CORSMiddleware.
+
+    Starlette answers an unhandled error from its outermost layer, outside CORS, so the
+    response has no CORS headers: the browser hides it and axios only says
+    "Network Error". Answering here keeps the CORS headers and the JSON error shape.
+    """
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        try:
+            return await call_next(request)
+        except Exception as exc:
+            return await unhandled_exception_handler(request, exc)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
