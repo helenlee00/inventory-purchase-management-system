@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from warehouse_inventory_backend.common.error_handlers import register_exception_handlers
 from warehouse_inventory_backend.common.exceptions import ConflictError, NotFoundError
 from warehouse_inventory_backend.common.schemas import Page, Pagination
+from warehouse_inventory_backend.core.config import get_settings
 from warehouse_inventory_backend.main import create_app
 
 
@@ -154,3 +155,22 @@ def test_pagination_computes_total_pages(error_client: TestClient) -> None:
     assert body["total_pages"] == 3
     assert body["page"] == 3
     assert body["limit"] == 20
+
+
+def test_unexpected_error_keeps_cors_headers() -> None:
+    """A 500 must still carry CORS headers, or the browser shows only "Network Error"."""
+    app = create_app()
+
+    @app.get("/boom")
+    def boom() -> None:
+        raise RuntimeError("database table missing")
+
+    origin = get_settings().cors_origins[0]
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.get("/boom", headers={"Origin": origin})
+
+    assert response.status_code == 500
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.headers["x-request-id"]
+    assert response.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"

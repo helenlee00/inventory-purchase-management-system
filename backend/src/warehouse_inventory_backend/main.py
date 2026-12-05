@@ -3,7 +3,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from warehouse_inventory_backend import __version__
 from warehouse_inventory_backend.api.v1.router import api_router
-from warehouse_inventory_backend.common.error_handlers import register_exception_handlers
+from warehouse_inventory_backend.common.error_handlers import (
+    UnhandledErrorMiddleware,
+    register_exception_handlers,
+)
 from warehouse_inventory_backend.core.config import get_settings
 from warehouse_inventory_backend.middleware.request_id import RequestIDMiddleware
 
@@ -19,7 +22,9 @@ def create_app() -> FastAPI:
         version=__version__,
     )
 
-    # Middleware added last runs first, so CORS wraps everything.
+    # Middleware added last runs first, so CORS wraps everything - including the
+    # JSON 500 that UnhandledErrorMiddleware returns for unexpected errors.
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestIDMiddleware)
     app.add_middleware(
         CORSMiddleware,
