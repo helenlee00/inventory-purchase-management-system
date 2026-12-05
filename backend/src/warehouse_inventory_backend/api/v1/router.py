@@ -9,6 +9,7 @@ from warehouse_inventory_backend.modules.goods_receipts.router import (
 from warehouse_inventory_backend.modules.health.router import router as health_router
 from warehouse_inventory_backend.modules.inventory.router import router as inventory_router
 from warehouse_inventory_backend.modules.products.router import router as products_router
+from warehouse_inventory_backend.modules.stock_issues.router import router as stock_issues_router
 from warehouse_inventory_backend.modules.suppliers.router import router as suppliers_router
 from warehouse_inventory_backend.modules.users.router import router as users_router
 from warehouse_inventory_backend.modules.warehouses.router import router as warehouses_router
@@ -36,3 +37,4 @@ api_router.include_router(warehouses_router)
 api_router.include_router(products_router)
 api_router.include_router(inventory_router)
 api_router.include_router(goods_receipts_router)
+api_router.include_router(stock_issues_router)
