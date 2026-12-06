@@ -30,7 +30,7 @@ function ProductTable({ products, onView, onEdit, onDelete, onReactivate }) {
         <h3 className="mt-3 font-semibold text-slate-700 dark:text-white">
           No products found
         </h3>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Try changing your search or filters.
         </p>
       </div>

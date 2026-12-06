@@ -23,7 +23,7 @@ function Login() {
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-100 dark:bg-slate-950">
-        <p className="text-sm text-slate-500">Checking your session...</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Checking your session...</p>
       </div>
     );
   }
@@ -59,7 +59,7 @@ function Login() {
       <div className="grid w-full max-w-5xl overflow-hidden rounded-3xl bg-white shadow-xl dark:bg-slate-900 md:grid-cols-2">
         <div className="hidden flex-col justify-between bg-[#07565B] p-10 text-white md:flex">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 dark:bg-slate-900">
               <Boxes size={26} />
             </div>
             <span className="text-2xl font-bold">StockFlow</span>
@@ -126,7 +126,7 @@ function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((visible) => !visible)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-slate-200"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}

@@ -8,7 +8,7 @@ function ProtectedRoute({ requiredPermission }) {
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
-        <p className="text-sm text-slate-500">Loading your account...</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Loading your account...</p>
       </div>
     );
   }

@@ -111,7 +111,7 @@ function Sidebar({ collapsed, onToggle }) {
       {/* Logo */}
       <div className="flex h-[72px] shrink-0 items-center justify-between px-5">
         <div className="flex items-center gap-3 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 dark:bg-slate-900">
             <Boxes size={22} />
           </div>
 

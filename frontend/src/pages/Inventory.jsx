@@ -19,20 +19,20 @@ function getStockStatus(quantity, minimumStock) {
   if (quantity === 0) {
     return {
       label: "Out of Stock",
-      className: "bg-red-50 text-red-700",
+      className: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
     };
   }
 
   if (quantity < minimumStock) {
     return {
       label: "Low Stock",
-      className: "bg-amber-50 text-amber-700",
+      className: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
     };
   }
 
   return {
     label: "In Stock",
-    className: "bg-emerald-50 text-emerald-700",
+    className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
   };
 }
 
@@ -159,30 +159,30 @@ function Inventory() {
       title: "Total Products",
       value: productCount,
       icon: Package,
-      color: "bg-blue-50 text-blue-700",
+      color: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300",
     },
     {
       title: "Total Stock Quantity",
       value: totalQuantity,
       icon: Boxes,
-      color: "bg-emerald-50 text-emerald-700",
+      color: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
     },
     {
       title: "Low Stock",
       value: lowStockCount,
       icon: AlertTriangle,
-      color: "bg-amber-50 text-amber-700",
+      color: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
     },
     {
       title: "Out of Stock",
       value: outOfStockCount,
       icon: XCircle,
-      color: "bg-red-50 text-red-700",
+      color: "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300",
     },
   ];
 
   const selectClass =
-    "rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-emerald-600";
+    "rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600 outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200";
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -196,11 +196,11 @@ function Inventory() {
           <span className="text-emerald-700">Inventory Overview</span>
         </div>
 
-        <h1 className="mt-2 text-2xl font-bold text-slate-800">
+        <h1 className="mt-2 text-2xl font-bold text-slate-800 dark:text-slate-100">
           Inventory Overview
         </h1>
 
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           View stock quantities by product and warehouse.
         </p>
       </div>
@@ -213,10 +213,10 @@ function Inventory() {
           return (
             <div
               key={item.title}
-              className="rounded-xl border border-slate-200 bg-white p-4"
+              className="rounded-xl border border-slate-200 bg-white p-4 dark:bg-slate-900 dark:border-slate-700"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-slate-500 dark:text-slate-400">
                   {item.title}
                 </p>
 
@@ -225,7 +225,7 @@ function Inventory() {
                 </div>
               </div>
 
-              <p className="mt-3 text-2xl font-bold text-slate-800">
+              <p className="mt-3 text-2xl font-bold text-slate-800 dark:text-slate-100">
                 {item.value.toLocaleString()}
               </p>
             </div>
@@ -234,17 +234,17 @@ function Inventory() {
       </div>
 
       {/* Inventory table */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:bg-slate-900 dark:border-slate-700">
 
-        <div className="border-b border-slate-100 p-5">
+        <div className="border-b border-slate-100 p-5 dark:border-slate-800">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
 
             <div>
-              <h2 className="text-lg font-semibold text-slate-800">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
                 Inventory List
               </h2>
 
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Current stock by product and warehouse.
               </p>
             </div>
@@ -262,7 +262,7 @@ function Inventory() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search product or SKU..."
-                  className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600"
+                  className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -306,7 +306,7 @@ function Inventory() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
 
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:text-slate-400 dark:bg-slate-800">
               <tr>
                 <th className="px-5 py-4">Product</th>
                 <th className="px-5 py-4">SKU</th>
@@ -319,7 +319,7 @@ function Inventory() {
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
           {loading ? <tr><td colSpan="7" className="px-5 py-12 text-center text-slate-400">Loading inventory…</td></tr> : filteredInventory.length === 0 ? (
                 <tr>
                   <td
@@ -333,31 +333,31 @@ function Inventory() {
                 filteredInventory.map((item) => (
                   <tr
                     key={item.id}
-                    className="transition hover:bg-slate-50"
+                    className="transition hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     <td className="px-5 py-4">
-                      <p className="font-medium text-slate-800">
+                      <p className="font-medium text-slate-800 dark:text-slate-100">
                         {item.productName}
                       </p>
                     </td>
 
-                    <td className="px-5 py-4 text-slate-500">
+                    <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                       {item.sku}
                     </td>
 
-                    <td className="px-5 py-4 text-slate-500">
+                    <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                       {item.category}
                     </td>
 
-                    <td className="px-5 py-4 text-slate-500">
+                    <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                       {item.warehouseName}
                     </td>
 
-                    <td className="px-5 py-4 font-semibold text-slate-800">
+                    <td className="px-5 py-4 font-semibold text-slate-800 dark:text-slate-100">
                       {item.quantity}
                     </td>
 
-                    <td className="px-5 py-4 text-slate-500">
+                    <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                       {item.minimumStock}
                     </td>
 
@@ -388,26 +388,26 @@ function Inventory() {
 
       {/* Stock movement history */}
       {selectedProduct && (
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:bg-slate-900 dark:border-slate-700">
 
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
+          <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
                 <History size={19} className="text-emerald-700" />
 
-                <h2 className="text-lg font-semibold text-slate-800">
+                <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
                   Stock Movement History
                 </h2>
               </div>
 
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {selectedProduct.productName} ({selectedProduct.sku})
               </p>
             </div>
 
             <button
               onClick={() => setSelectedProduct(null)}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50"
+              className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800"
             >
               Close History
             </button>
@@ -415,7 +415,7 @@ function Inventory() {
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[700px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:text-slate-400 dark:bg-slate-800">
                 <tr>
                   <th className="px-5 py-4">Date</th>
                   <th className="px-5 py-4">Reference</th>
@@ -426,7 +426,7 @@ function Inventory() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {movements.length === 0 ? (
                   <tr>
                     <td
@@ -449,16 +449,16 @@ function Inventory() {
 
                     return (
                       <tr key={movement.id}>
-                        <td className="px-5 py-4 text-slate-500">
+                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                           {movement.date}
                         </td>
 
-                        <td className="px-5 py-4 font-medium text-slate-700">
+                        <td className="px-5 py-4 font-medium text-slate-700 dark:text-slate-200">
                           {movement.reference}
                         </td>
 
                         <td className="px-5 py-4">
-                          <span className="inline-flex items-center gap-2 text-slate-600">
+                          <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
                             {isReceipt ? (
                               <ArrowDownToLine
                                 size={16}
@@ -491,11 +491,11 @@ function Inventory() {
                           {movement.quantityChange}
                         </td>
 
-                        <td className="px-5 py-4 text-slate-500">
+                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                           {warehouse?.name ?? movement.warehouseId}
                         </td>
 
-                        <td className="px-5 py-4 text-slate-500">
+                        <td className="px-5 py-4 text-slate-500 dark:text-slate-400">
                           {movement.note}
                         </td>
                       </tr>

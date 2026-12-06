@@ -453,12 +453,12 @@ function GoodsReceipts() {
                 <h2 className="text-lg font-bold text-slate-800 dark:text-white">
                   {editingReceiptId ? `Edit Draft ${editingReceiptId}` : "Create Goods Receipt"}
                 </h2>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-slate-500 dark:text-slate-400">
                   Record goods received directly from a supplier.
                 </p>
               </div>
               <button onClick={() => setShowModal(false)}>
-                <X className="text-slate-500" />
+                <X className="text-slate-500 dark:text-slate-400" />
               </button>
             </div>
 
@@ -640,7 +640,7 @@ function GoodsReceipts() {
                 <StatusBadge status={selectedReceipt.status} />
               </div>
               <button onClick={() => setSelectedReceipt(null)}>
-                <X className="text-slate-500" />
+                <X className="text-slate-500 dark:text-slate-400" />
               </button>
             </div>
 
@@ -660,7 +660,7 @@ function GoodsReceipts() {
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800">
+                  <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                     <tr>
                       <th className="p-3">Product</th>
                       <th className="p-3">Quantity</th>
@@ -702,7 +702,7 @@ function GoodsReceipts() {
                   <p className="font-medium text-slate-700 dark:text-slate-200">
                     Notes
                   </p>
-                  <p className="mt-1 text-slate-500">
+                  <p className="mt-1 text-slate-500 dark:text-slate-400">
                     {selectedReceipt.note}
                   </p>
                 </div>
@@ -733,7 +733,7 @@ function SummaryCard({ title, value, icon }) {
         {icon}
       </div>
       <div>
-        <p className="text-sm text-slate-500">{title}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{title}</p>
         <p className="text-2xl font-bold text-slate-800 dark:text-white">
           {value}
         </p>
@@ -775,7 +775,7 @@ function FormField({ label, children }) {
 function Detail({ label, value }) {
   return (
     <div>
-      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
       <p className="mt-1 font-medium text-slate-700 dark:text-slate-200">
         {value}
       </p>

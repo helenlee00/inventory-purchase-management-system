@@ -57,7 +57,7 @@ export default function SupplierModal({ supplier, onClose, onSave }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl dark:bg-slate-900">
         <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800">
-          <div className="flex items-center gap-3"><span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"><Truck size={21} /></span><div><h2 className="text-lg font-bold text-slate-800 dark:text-white">{supplier ? "Edit Supplier" : "Create Supplier"}</h2><p className="mt-1 text-sm text-slate-500">Manage basic supplier contact details.</p></div></div>
+          <div className="flex items-center gap-3"><span className="rounded-xl bg-emerald-50 p-2.5 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"><Truck size={21} /></span><div><h2 className="text-lg font-bold text-slate-800 dark:text-white">{supplier ? "Edit Supplier" : "Create Supplier"}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Manage basic supplier contact details.</p></div></div>
           <button type="button" onClick={onClose} aria-label="Close supplier dialog" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={20} /></button>
         </div>
         <form onSubmit={submit} className="space-y-5 p-5">
