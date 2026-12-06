@@ -4,12 +4,14 @@ from warehouse_inventory_backend.common.schemas import ErrorResponse
 from warehouse_inventory_backend.modules.audit_logs.router import router as audit_logs_router
 from warehouse_inventory_backend.modules.auth.router import router as auth_router
 from warehouse_inventory_backend.modules.categories.router import router as categories_router
+from warehouse_inventory_backend.modules.dashboard.router import router as dashboard_router
 from warehouse_inventory_backend.modules.goods_receipts.router import (
     router as goods_receipts_router,
 )
 from warehouse_inventory_backend.modules.health.router import router as health_router
 from warehouse_inventory_backend.modules.inventory.router import router as inventory_router
 from warehouse_inventory_backend.modules.products.router import router as products_router
+from warehouse_inventory_backend.modules.reports.router import router as reports_router
 from warehouse_inventory_backend.modules.stock_adjustments.router import (
     router as stock_adjustments_router,
 )
@@ -46,3 +48,5 @@ api_router.include_router(stock_issues_router)
 api_router.include_router(audit_logs_router)
 api_router.include_router(stock_counts_router)
 api_router.include_router(stock_adjustments_router)
+api_router.include_router(dashboard_router)
+api_router.include_router(reports_router)
