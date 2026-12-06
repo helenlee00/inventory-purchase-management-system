@@ -8,14 +8,14 @@ export default function StockAdjustmentModal({ counts, onClose, onConfirm }) {
   const [reason, setReason] = useState("");
   const [adjustmentDate, setAdjustmentDate] = useState(TODAY);
   const [error, setError] = useState("");
-  const count = counts.find((item) => item.id === countId);
+  const count = counts.find((item) => Number(item.id) === Number(countId));
   const varianceLines = count?.items.filter((item) => Number(item.variance) !== 0) || [];
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     if (!countId) return setError("Select a submitted stock count.");
     if (!reason.trim()) return setError("An adjustment reason is required.");
-    const result = onConfirm({ countId, reason: reason.trim(), date: adjustmentDate });
+    const result = await onConfirm({ countId: Number(countId), reason: reason.trim(), date: adjustmentDate });
     if (result?.error) setError(result.error);
   };
 

@@ -1,114 +1,12 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Eye, Plus, Search, SlidersHorizontal } from "lucide-react";
 import StockAdjustmentModal from "../components/stock-adjustments/StockAdjustmentModal";
-import { useAuth } from "../context/AuthContext";
-import { getMockStockCounts, saveMockStockCounts } from "../services/mockStockCounts";
-import { getMockInventory, getMockMovements, saveMockInventory, saveMockMovements } from "../services/mockInventory";
-import { getMockStockAdjustments, saveMockStockAdjustments } from "../services/mockStockAdjustments";
-import { addMockAuditLog } from "../services/mockAuditLogs";
-import { getMockWarehouses } from "../services/mockWarehouses";
-
-function StockAdjustments() {
-  const { currentUser } = useAuth();
-  const [adjustments, setAdjustments] = useState(() => getMockStockAdjustments());
-  const [counts, setCounts] = useState(() => getMockStockCounts());
-  const [warehouses] = useState(() => getMockWarehouses());
-  const [search, setSearch] = useState("");
-  const [showModal, setShowModal] = useState(false);
-  const [expandedId, setExpandedId] = useState(null);
-
-  const candidates = useMemo(() => counts
-    .filter((count) => count.status === "COMPLETED" && !count.adjustmentId && count.items.some((item) => Number(item.variance) !== 0))
-    .map((count) => ({ ...count, warehouseName: warehouses.find((warehouse) => warehouse.id === count.warehouseId)?.name || count.warehouseId })), [counts, warehouses]);
-
-  const filteredAdjustments = useMemo(() => adjustments.filter((adjustment) => {
-    const searchable = [adjustment.id, adjustment.countId, adjustment.reason, adjustment.warehouseName].join(" ").toLowerCase();
-    return searchable.includes(search.trim().toLowerCase());
-  }), [adjustments, search]);
-
-  const confirmAdjustment = ({ countId, reason, date }) => {
-    const count = counts.find((item) => item.id === countId);
-    if (!count || count.status !== "COMPLETED" || count.adjustmentId) return { error: "This stock count is unavailable or already adjusted." };
-    const lines = count.items.filter((item) => Number(item.variance) !== 0);
-    if (!lines.length) return { error: "The selected count has no variance to adjust." };
-
-    const inventory = getMockInventory().map((balance) => ({ ...balance }));
-    const warehouse = warehouses.find((item) => item.id === count.warehouseId);
-    const changes = lines.map((line) => {
-      const matching = inventory.filter((balance) => Number(balance.productId) === Number(line.productId) && balance.warehouseId === count.warehouseId);
-      const currentQuantity = matching.reduce((sum, balance) => sum + Number(balance.quantity), 0);
-      return { line, matching, currentQuantity, afterQuantity: currentQuantity + Number(line.variance) };
-    });
-
-    const changedSinceCount = changes.find(({ line, currentQuantity }) => currentQuantity !== Number(line.systemQuantity));
-    if (changedSinceCount) return { error: `Stock for ${changedSinceCount.line.productName} changed after this count. Create a new count before adjusting.` };
-    const invalidResult = changes.find(({ line, afterQuantity }) => afterQuantity < 0 || afterQuantity !== Number(line.countedQuantity));
-    if (invalidResult) return { error: `The resulting balance for ${invalidResult.line.productName} is invalid. No changes were saved.` };
-
-    const adjustmentNumber = Math.max(0, ...adjustments.map((item) => Number(item.id.replace("ADJ-", "")) || 0)) + 1;
-    const adjustmentId = `ADJ-${String(adjustmentNumber).padStart(3, "0")}`;
-    if (!window.confirm(`Confirm ${adjustmentId} from ${count.id} for ${warehouse?.name || count.warehouseId}?\nReason: ${reason}\nThis will change stock and cannot be undone.`)) return { error: "Adjustment cancelled." };
-
-    let nextBalanceId = Math.max(0, ...inventory.map((item) => Number(item.id) || 0)) + 1;
-    const updatedMovements = [...getMockMovements()];
-    const adjustmentItems = [];
-    changes.forEach(({ line, matching, currentQuantity, afterQuantity }) => {
-      let remainingDelta = Number(line.variance);
-      if (remainingDelta > 0 && matching.length) {
-        matching[0].quantity += remainingDelta;
-        remainingDelta = 0;
-      } else if (remainingDelta > 0) {
-        inventory.push({ id: nextBalanceId++, productId: line.productId, warehouseId: count.warehouseId, quantity: remainingDelta });
-        remainingDelta = 0;
-      } else {
-        for (const balance of matching) {
-          if (remainingDelta === 0) break;
-          const reduction = Math.min(Number(balance.quantity), Math.abs(remainingDelta));
-          balance.quantity -= reduction;
-          remainingDelta += reduction;
-        }
-      }
-      const movementId = Math.max(0, ...updatedMovements.map((movement) => Number(movement.id) || 0)) + 1;
-      updatedMovements.push({ id: movementId, productId: line.productId, warehouseId: count.warehouseId, type: "STOCK_ADJUSTMENT", quantityChange: Number(line.variance), reference: adjustmentId, date, note: reason });
-      adjustmentItems.push({ productId: line.productId, sku: line.sku, productName: line.productName, beforeQuantity: currentQuantity, quantityChange: Number(line.variance), afterQuantity });
-    });
-
-    const adjustment = { id: adjustmentId, countId: count.id, warehouseId: count.warehouseId, warehouseName: warehouse?.name || count.warehouseId, date, reason, status: "CONFIRMED", createdBy: currentUser?.fullName || currentUser?.username || "Current User", items: adjustmentItems };
-    const updatedAdjustments = [adjustment, ...adjustments];
-    const updatedCounts = counts.map((item) => item.id === count.id ? { ...item, adjustmentId, adjustedAt: new Date().toISOString() } : item);
-
-    try {
-      saveMockInventory(inventory);
-      saveMockMovements(updatedMovements);
-      saveMockStockAdjustments(updatedAdjustments);
-      saveMockStockCounts(updatedCounts);
-      addMockAuditLog({ action: "CONFIRM", entityType: "STOCK_ADJUSTMENT", entityId: adjustmentId, performedBy: adjustment.createdBy, reason, beforeAfter: adjustmentItems });
-      setAdjustments(updatedAdjustments);
-      setCounts(updatedCounts);
-      setShowModal(false);
-      return { success: true };
-    } catch {
-      return { error: "The adjustment could not be saved. Check browser storage; no further changes were attempted." };
-    }
-  };
-
-  return <div className="mx-auto max-w-[1500px] space-y-6">
-    <div className="flex flex-wrap items-center justify-between gap-4"><div><div className="flex items-center gap-2 text-xs text-slate-400"><span>Inventory Operations</span><span>/</span><span className="text-emerald-700 dark:text-emerald-400">Stock Adjustments</span></div><h1 className="mt-2 text-2xl font-bold text-slate-800 dark:text-white">Stock Adjustments</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Apply authorized corrections from submitted stock counts.</p></div><button disabled={!candidates.length} onClick={() => setShowModal(true)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"><Plus size={18} />Create Adjustment</button></div>
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3"><StatCard title="Total Adjustments" value={adjustments.length} icon={SlidersHorizontal} /><StatCard title="Confirmed" value={adjustments.filter((item) => item.status === "CONFIRMED").length} icon={CheckCircle2} /><StatCard title="Counts Awaiting Adjustment" value={candidates.length} icon={AlertTriangle} /></div>
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"><div className="border-b border-slate-100 p-4 dark:border-slate-800"><div className="relative w-full sm:max-w-md"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search adjustment, count, warehouse or reason..." className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></div></div><div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400"><tr><th className="px-5 py-4">Adjustment</th><th className="px-5 py-4">Source Count</th><th className="px-5 py-4">Warehouse</th><th className="px-5 py-4">Date</th><th className="px-5 py-4">Reason</th><th className="px-5 py-4">Lines</th><th className="px-5 py-4">Status</th><th className="px-5 py-4 text-right">Details</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">{filteredAdjustments.length === 0 ? <tr><td colSpan="8" className="px-5 py-12 text-center text-slate-400">No confirmed adjustments yet.</td></tr> : filteredAdjustments.map((adjustment) => <AdjustmentRow key={adjustment.id} adjustment={adjustment} expanded={expandedId === adjustment.id} onToggle={() => setExpandedId(expandedId === adjustment.id ? null : adjustment.id)} />)}</tbody></table></div></section>
-    {showModal && <StockAdjustmentModal counts={candidates} onClose={() => setShowModal(false)} onConfirm={confirmAdjustment} />}
-  </div>;
+import { getApiErrorMessage } from "../services/api";
+import { listStockCounts, listStockAdjustments, listWarehouses, createStockAdjustment } from "../services/operationsApi";
+const mapCount=x=>({...x,displayId:x.code,date:x.count_date,warehouseId:x.warehouse_id,items:x.lines.map(l=>({productId:l.product_id,sku:l.sku,productName:l.product_name,systemQuantity:Number(l.system_quantity),countedQuantity:l.counted_quantity===null?null:Number(l.counted_quantity),variance:l.variance===null?null:Number(l.variance)}))});
+export default function StockAdjustments(){const [adjustments,setAdjustments]=useState([]),[counts,setCounts]=useState([]),[warehouses,setWarehouses]=useState([]),[search,setSearch]=useState(""),[show,setShow]=useState(false),[expanded,setExpanded]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+ const refresh=useCallback(async()=>{const [a,c,w]=await Promise.all([listStockAdjustments(),listStockCounts({status:"COMPLETED"}),listWarehouses()]);setWarehouses(w);setAdjustments(a);setCounts(c.map(mapCount))},[]);useEffect(()=>{refresh().catch(e=>setError(getApiErrorMessage(e,"Unable to load stock adjustments."))).finally(()=>setLoading(false))},[refresh]);
+ const candidates=counts.filter(c=>!c.adjustment_id&&c.items.some(x=>Number(x.variance)!==0)).map(c=>({...c,warehouseName:warehouses.find(w=>w.id===c.warehouseId)?.name||"Warehouse"}));const filtered=useMemo(()=>adjustments.filter(a=>`${a.code} ${a.count_code} ${a.reason}`.toLowerCase().includes(search.toLowerCase())),[adjustments,search]);
+ const create=async form=>{if(!window.confirm(`Apply adjustment from count ${form.countId}? This changes stock and cannot be undone.`))return {error:"Adjustment cancelled."};try{await createStockAdjustment({count_id:form.countId,reason:form.reason,adjustment_date:form.date});await refresh();setShow(false);return {success:true}}catch(e){return {error:getApiErrorMessage(e,"Unable to create adjustment.")}}};
+ return <div className="mx-auto max-w-[1500px] space-y-6"><div className="flex items-center justify-between"><div><p className="text-xs text-slate-400">Inventory Operations / Stock Adjustments</p><h1 className="mt-2 text-2xl font-bold">Stock Adjustments</h1><p className="mt-1 text-sm text-slate-500">Adjustments apply authorized variances from completed counts.</p></div><button disabled={!candidates.length} onClick={()=>setShow(true)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40"><Plus size={18}/>Create Adjustment</button></div>{error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="grid gap-4 sm:grid-cols-3">{[["Total Adjustments",adjustments.length,SlidersHorizontal],["Applied",adjustments.length,CheckCircle2],["Counts Awaiting Adjustment",candidates.length,AlertTriangle]].map(([t,v,I])=><div key={t} className="rounded-xl border bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><div className="flex justify-between text-sm text-slate-500">{t}<I size={18}/></div><p className="mt-3 text-2xl font-bold">{v}</p></div>)}</div><section className="overflow-hidden rounded-xl border bg-white dark:border-slate-800 dark:bg-slate-900"><div className="relative border-b p-4 dark:border-slate-800"><Search size={16} className="absolute left-7 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search adjustment or source count…" className="w-full max-w-md rounded-lg border py-2.5 pl-9 dark:border-slate-700 dark:bg-slate-800"/></div><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800"><tr>{["Adjustment","Source Count","Date","Reason","Lines","Details"].map(x=><th key={x} className="px-5 py-4">{x}</th>)}</tr></thead><tbody className="divide-y dark:divide-slate-800">{filtered.map(a=><><tr key={a.id}><td className="px-5 py-4 font-semibold">{a.code}</td><td className="px-5 py-4">{a.count_code}</td><td className="px-5 py-4">{a.adjustment_date}</td><td className="px-5 py-4">{a.reason}</td><td className="px-5 py-4">{a.lines.length}</td><td className="px-5 py-4 text-right"><button onClick={()=>setExpanded(expanded===a.id?null:a.id)} className="rounded p-2"><Eye size={16}/></button></td></tr>{expanded===a.id&&<tr key={`${a.id}-detail`}><td colSpan="6" className="bg-slate-50 px-5 py-4">{a.lines.map(l=><p key={l.id}>{l.product_name} ({l.sku}): {l.quantity_before} → {l.quantity_after} ({l.quantity_change>0?"+":""}{l.quantity_change})</p>)}</td></tr>}</>)}</tbody></table>{loading&&<p className="p-8 text-center text-slate-400">Loading adjustments…</p>}{!loading&&!filtered.length&&<p className="p-8 text-center text-slate-400">No adjustments found.</p>}</div></section>{show&&<StockAdjustmentModal counts={candidates} onClose={()=>setShow(false)} onConfirm={create}/>}</div>
 }
-
-function AdjustmentRow({ adjustment, expanded, onToggle }) {
-  return <>
-    <tr className="hover:bg-emerald-50/40 dark:hover:bg-slate-800/50"><td className="px-5 py-4 font-semibold text-slate-800 dark:text-white">{adjustment.id}</td><td className="px-5 py-4">{adjustment.countId}</td><td className="px-5 py-4">{adjustment.warehouseName}</td><td className="px-5 py-4">{adjustment.date}</td><td className="max-w-[250px] truncate px-5 py-4" title={adjustment.reason}>{adjustment.reason}</td><td className="px-5 py-4">{adjustment.items.length}</td><td className="px-5 py-4"><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Confirmed</span></td><td className="px-5 py-4 text-right"><button onClick={onToggle} title="View adjustment details" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-emerald-700 dark:hover:bg-slate-700"><Eye size={17} /></button></td></tr>
-    {expanded && <tr><td colSpan="8" className="bg-slate-50 px-5 py-4 dark:bg-slate-800/50"><p className="mb-3 text-sm text-slate-600 dark:text-slate-300">Created by {adjustment.createdBy}</p><div className="space-y-1">{adjustment.items.map((item) => <p key={item.productId} className="text-sm text-slate-700 dark:text-slate-200">{item.productName} ({item.sku}): {item.beforeQuantity} → {item.afterQuantity} ({item.quantityChange > 0 ? "+" : ""}{item.quantityChange})</p>)}</div></td></tr>}
-  </>;
-}
-
-function StatCard({ title, value, icon: Icon }) {
-  return <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><div className="flex items-center justify-between"><p className="text-sm text-slate-500 dark:text-slate-400">{title}</p><div className="rounded-lg bg-emerald-50 p-2 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"><Icon size={19} /></div></div><p className="mt-3 text-2xl font-bold text-slate-800 dark:text-white">{value}</p></div>;
-}
-
-export default StockAdjustments;

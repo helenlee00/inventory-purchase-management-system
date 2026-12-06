@@ -1,75 +1,15 @@
-import { useMemo, useState } from "react";
-import { CheckCircle2, ClipboardCheck, Clock3, Eye, Plus, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CheckCircle2, ClipboardCheck, Clock3, Eye, Plus, Search, XCircle } from "lucide-react";
 import StockCountModal from "../components/stock-counts/StockCountModal";
-import { getMockProducts } from "../services/mockCatalog";
-import { getMockInventory } from "../services/mockInventory";
-import { getMockWarehouses } from "../services/mockWarehouses";
-import { getMockStockCounts, saveMockStockCounts } from "../services/mockStockCounts";
-import { useAuth } from "../context/AuthContext";
-import { addMockAuditLog } from "../services/mockAuditLogs";
+import { getApiErrorMessage } from "../services/api";
+import { listProducts } from "../services/catalogApi";
+import { listInventory, listStockCounts, listWarehouses, createStockCount, updateStockCount, completeStockCount, cancelStockCount } from "../services/operationsApi";
 
-function StockCounts() {
-  const { currentUser } = useAuth();
-  const [counts, setCounts] = useState(() => getMockStockCounts());
-  const [products] = useState(() => getMockProducts());
-  const [inventory] = useState(() => getMockInventory());
-  const [warehouses] = useState(() => getMockWarehouses());
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [editingCount, setEditingCount] = useState(null);
-
-  const filteredCounts = useMemo(() => counts.filter((count) => {
-    const warehouse = warehouses.find((item) => item.id === count.warehouseId);
-    return `${count.id} ${warehouse?.name || ""}`.toLowerCase().includes(search.trim().toLowerCase()) &&
-      (statusFilter === "ALL" || count.status === statusFilter);
-  }), [counts, warehouses, search, statusFilter]);
-
-  const saveCount = (form) => {
-    if (editingCount && editingCount.status === "COMPLETED") return { error: "Submitted counts are read-only." };
-    let updated;
-    if (editingCount && editingCount.id) {
-      updated = counts.map((count) => count.id === editingCount.id ? { ...count, ...form } : count);
-    } else {
-      const nextNumber = Math.max(0, ...counts.map((count) => Number(count.id.replace("SC-", "")) || 0)) + 1;
-      updated = [{ ...form, id: `SC-${String(nextNumber).padStart(3, "0")}`, createdAt: new Date().toISOString() }, ...counts];
-    }
-    saveMockStockCounts(updated);
-    setCounts(updated);
-    addMockAuditLog({ action: form.status === "COMPLETED" ? "SUBMIT" : editingCount?.id ? "UPDATE_DRAFT" : "CREATE_DRAFT", entityType: "STOCK_COUNT", entityId: editingCount?.id || updated[0].id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", beforeAfter: form.items });
-    setEditingCount(null);
-    return { success: true };
-  };
-
-  const deleteDraft = (count) => {
-    if (count.status !== "DRAFT" || !window.confirm(`Delete draft count ${count.id}?`)) return;
-    const updated = counts.filter((item) => item.id !== count.id);
-    saveMockStockCounts(updated);
-    setCounts(updated);
-    addMockAuditLog({ action: "DELETE_DRAFT", entityType: "STOCK_COUNT", entityId: count.id, performedBy: currentUser?.fullName || currentUser?.username || "Current User" });
-  };
-
-  const completedCount = counts.filter((count) => count.status === "COMPLETED").length;
-  const draftCount = counts.length - completedCount;
-
-  return <div className="mx-auto max-w-[1500px] space-y-6">
-    <div className="flex flex-wrap items-center justify-between gap-4"><div><div className="flex items-center gap-2 text-xs text-slate-400"><span>Inventory Operations</span><span>/</span><span className="text-emerald-700 dark:text-emerald-400">Stock Counts</span></div><h1 className="mt-2 text-2xl font-bold text-slate-800 dark:text-white">Stock Counts</h1><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Record physical quantities and compare them with the system snapshot.</p></div><button onClick={() => setEditingCount(false)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800"><Plus size={18} />Create Stock Count</button></div>
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3"><StatCard title="Total Counts" value={counts.length} icon={ClipboardCheck} /><StatCard title="Submitted" value={completedCount} icon={CheckCircle2} /><StatCard title="Drafts" value={draftCount} icon={Clock3} /></div>
-    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between"><div className="relative w-full sm:max-w-md"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search count or warehouse..." className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></div><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white"><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="COMPLETED">Submitted</option></select></div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400"><tr><th className="px-5 py-4">Count</th><th className="px-5 py-4">Warehouse</th><th className="px-5 py-4">Date</th><th className="px-5 py-4">Products Counted</th><th className="px-5 py-4">Variances</th><th className="px-5 py-4">Status</th><th className="px-5 py-4 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-        {filteredCounts.length === 0 ? <tr><td colSpan="7" className="px-5 py-12 text-center text-slate-400">No stock counts found.</td></tr> : filteredCounts.map((count) => {
-          const varianceCount = count.items.filter((item) => item.variance !== null && item.variance !== 0).length;
-          const warehouse = warehouses.find((item) => item.id === count.warehouseId);
-          return <tr key={count.id} className="hover:bg-emerald-50/40 dark:hover:bg-slate-800/50"><td className="px-5 py-4 font-semibold text-slate-800 dark:text-white">{count.id}</td><td className="px-5 py-4 text-slate-600 dark:text-slate-300">{warehouse?.name || count.warehouseId}</td><td className="px-5 py-4">{count.date}</td><td className="px-5 py-4">{count.items.filter((item) => item.countedQuantity !== null).length} / {count.items.length}</td><td className="px-5 py-4">{count.status === "COMPLETED" ? varianceCount : "—"}</td><td className="px-5 py-4"><span className={`rounded-full px-3 py-1 text-xs font-semibold ${count.status === "COMPLETED" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{count.status === "COMPLETED" ? "Submitted" : "Draft"}</span></td><td className="px-5 py-4"><div className="flex justify-end gap-1"><button onClick={() => setEditingCount(count)} title={count.status === "COMPLETED" ? "View count" : "Continue count"} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-emerald-700 dark:hover:bg-slate-700"><Eye size={17} /></button>{count.status === "DRAFT" && <button onClick={() => deleteDraft(count)} title="Delete draft" className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={17} /></button>}</div></td></tr>;
-        })}
-      </tbody></table></div>
-    </section>
-    {editingCount !== null && <StockCountModal count={editingCount || null} warehouses={warehouses.filter((warehouse) => warehouse.status === "ACTIVE" || warehouse.id === editingCount?.warehouseId)} products={products} inventory={inventory} onClose={() => setEditingCount(null)} onSave={saveCount} />}
-  </div>;
+const mapCount=x=>({...x,displayId:x.code,date:x.count_date,warehouseId:String(x.warehouse_id),items:x.lines.map(l=>({productId:l.product_id,sku:l.sku,productName:l.product_name,systemQuantity:Number(l.system_quantity),countedQuantity:l.counted_quantity===null?null:Number(l.counted_quantity),variance:l.variance===null?null:Number(l.variance)}))});
+export default function StockCounts(){const [counts,setCounts]=useState([]),[products,setProducts]=useState([]),[inventory,setInventory]=useState([]),[warehouses,setWarehouses]=useState([]),[editing,setEditing]=useState(null),[search,setSearch]=useState(""),[status,setStatus]=useState("ALL"),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+ const refresh=useCallback(async()=>{const [c,p,i,w]=await Promise.all([listStockCounts(),listProducts(),listInventory(),listWarehouses()]);setCounts(c.map(mapCount));setProducts(p);setInventory(i.map(x=>({productId:x.product_id,warehouseId:String(w[0]?.id||""),quantity:Number(x.quantity)})));setWarehouses(w)},[]);useEffect(()=>{refresh().catch(e=>setError(getApiErrorMessage(e,"Unable to load stock counts."))).finally(()=>setLoading(false))},[refresh]);
+ const save=async form=>{try{let count=editing?.id?editing:await createStockCount({count_date:form.date,note:form.note||null});if(form.status==="DRAFT"){const allowed=new Set((count.lines||[]).map(x=>Number(x.product_id)));const lines=form.items.filter(x=>allowed.has(Number(x.productId))&&x.countedQuantity!==null).map(x=>({product_id:x.productId,counted_quantity:x.countedQuantity}));await updateStockCount(count.id,{count_date:form.date,note:form.note,lines})}else{const allowed=new Set((count.lines||[]).map(x=>Number(x.product_id)));const lines=form.items.filter(x=>allowed.has(Number(x.productId))).map(x=>({product_id:x.productId,counted_quantity:x.countedQuantity}));await updateStockCount(count.id,{count_date:form.date,note:form.note,lines});await completeStockCount(count.id)}await refresh();setEditing(null);return {success:true}}catch(e){return {error:getApiErrorMessage(e,"Unable to save stock count.")}}};
+ const cancel=async c=>{if(!window.confirm(`Cancel draft count ${c.displayId}?`))return;try{await cancelStockCount(c.id);await refresh()}catch(e){setError(getApiErrorMessage(e,"Unable to cancel count."))}};
+ const filtered=useMemo(()=>counts.filter(c=>`${c.displayId} ${c.note||""}`.toLowerCase().includes(search.toLowerCase())&&(status==="ALL"||c.status===status)),[counts,search,status]);const completed=counts.filter(c=>c.status==="COMPLETED").length;
+ return <div className="mx-auto max-w-[1500px] space-y-6"><div className="flex items-center justify-between"><div><p className="text-xs text-slate-400">Inventory Operations / Stock Counts</p><h1 className="mt-2 text-2xl font-bold">Stock Counts</h1><p className="mt-1 text-sm text-slate-500">Submitting a count records variances but does not change inventory.</p></div><button onClick={()=>setEditing(false)} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white"><Plus size={18}/>Create Count</button></div>{error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="grid gap-4 sm:grid-cols-3">{[["Total Counts",counts.length,ClipboardCheck],["Submitted",completed,CheckCircle2],["Drafts",counts.filter(c=>c.status==="DRAFT").length,Clock3]].map(([t,v,I])=><div key={t} className="rounded-xl border bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><div className="flex justify-between text-sm text-slate-500">{t}<I size={18}/></div><p className="mt-3 text-2xl font-bold">{v}</p></div>)}</div><section className="overflow-hidden rounded-xl border bg-white dark:border-slate-800 dark:bg-slate-900"><div className="flex flex-wrap gap-3 border-b p-4 dark:border-slate-800"><div className="relative flex-1"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search counts…" className="w-full rounded-lg border py-2.5 pl-9 dark:border-slate-700 dark:bg-slate-800"/></div><select value={status} onChange={e=>setStatus(e.target.value)} className="rounded-lg border px-3 dark:border-slate-700 dark:bg-slate-800"><option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="COMPLETED">Submitted</option><option value="CANCELLED">Cancelled</option></select></div><div className="overflow-x-auto"><table className="w-full min-w-[750px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800"><tr>{["Count","Warehouse","Date","Products Counted","Variances","Status","Actions"].map(x=><th key={x} className="px-5 py-4">{x}</th>)}</tr></thead><tbody className="divide-y dark:divide-slate-800">{filtered.map(c=><tr key={c.id}><td className="px-5 py-4 font-semibold">{c.displayId}</td><td className="px-5 py-4">{warehouses.find(w=>String(w.id)===c.warehouseId)?.name||"Warehouse"}</td><td className="px-5 py-4">{c.date}</td><td className="px-5 py-4">{c.counted_lines} / {c.items.length}</td><td className="px-5 py-4">{c.variance_lines}</td><td className="px-5 py-4">{c.status}</td><td className="px-5 py-4 text-right"><button onClick={()=>setEditing(c)} className="rounded p-2"><Eye size={16}/></button>{c.status==="DRAFT"&&<button onClick={()=>cancel(c)} title="Cancel draft" className="rounded p-2 text-red-600"><XCircle size={16}/></button>}</td></tr>)}</tbody></table>{loading&&<p className="p-8 text-center text-slate-400">Loading counts…</p>}{!loading&&!filtered.length&&<p className="p-8 text-center text-slate-400">No stock counts found.</p>}</div></section>{editing!==null&&<StockCountModal count={editing||null} warehouses={warehouses} products={products} inventory={inventory} onClose={()=>setEditing(null)} onSave={save}/>}</div>
 }
-
-function StatCard({ title, value, icon: Icon }) {
-  return <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"><div className="flex items-center justify-between"><p className="text-sm text-slate-500 dark:text-slate-400">{title}</p><div className="rounded-lg bg-emerald-50 p-2 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"><Icon size={19} /></div></div><p className="mt-3 text-2xl font-bold text-slate-800 dark:text-white">{value}</p></div>;
-}
-
-export default StockCounts;

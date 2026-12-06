@@ -46,8 +46,7 @@ function ProductTable({ products, onView, onEdit, onDelete, onReactivate }) {
             <th className="px-5 py-4 font-semibold">Product</th>
             <th className="px-5 py-4 font-semibold">SKU</th>
             <th className="px-5 py-4 font-semibold">Category</th>
-            <th className="px-5 py-4 font-semibold">Supplier</th>
-            <th className="px-5 py-4 font-semibold">Price</th>
+            <th className="px-5 py-4 font-semibold">Base Unit</th>
             <th className="px-5 py-4 font-semibold">Stock</th>
             <th className="px-5 py-4 font-semibold">Stock Status</th>
             <th className="px-5 py-4 font-semibold">Product Status</th>
@@ -91,11 +90,7 @@ function ProductTable({ products, onView, onEdit, onDelete, onReactivate }) {
                 </td>
 
                 <td className="px-5 py-4 text-slate-600 dark:text-slate-300">
-                  {product.supplier}
-                </td>
-
-                <td className="whitespace-nowrap px-5 py-4 font-semibold text-slate-800 dark:text-white">
-                  ${Number(product.sellingPrice).toFixed(2)}
+                  {product.baseUnit || "—"}
                 </td>
 
                 <td className="px-5 py-4">

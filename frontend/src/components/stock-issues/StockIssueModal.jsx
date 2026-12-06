@@ -21,7 +21,7 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
     items: current.items.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
   }));
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     if (!form.warehouseId || !form.date) return setError("Select a warehouse and issue date.");
     if (form.type !== "SALE" && !form.reason.trim()) return setError("A reason is required for non-sale issues.");
@@ -31,14 +31,14 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
       const product = products.find((candidate) => Number(candidate.id) === productId);
       return { productId, sku: product?.sku, productName: product?.name, quantity: Number(item.quantity) };
     });
-    if (items.some((item) => !item.productName || !Number.isInteger(item.quantity) || item.quantity <= 0)) {
-      return setError("Select a product and enter a whole-number quantity greater than zero for every line.");
+    if (items.some((item) => !item.productName || !Number.isFinite(item.quantity) || item.quantity <= 0 || Number(item.quantity.toFixed(3)) !== item.quantity)) {
+      return setError("Select a product and enter a quantity greater than zero with at most 3 decimal places for every line.");
     }
     if (new Set(items.map((item) => item.productId)).size !== items.length) {
       return setError("Each product can appear only once. Combine duplicate product lines.");
     }
 
-    const result = onSave({
+    const result = await onSave({
       date: form.date,
       warehouseId: form.warehouseId,
       type: form.type,
@@ -67,7 +67,7 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
             {form.items.map((item, index) => <div key={index} className="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-100 p-3 dark:border-slate-800 sm:grid-cols-[1fr_150px_140px_40px]">
               <label className="text-xs font-medium text-slate-500">Product *<select value={item.productId} onChange={(event) => updateItem(index, "productId", event.target.value)} className={`${inputClass} mt-1.5`}><option value="">Select product</option>{products.filter((product) => product.status === "Active").map((product) => <option key={product.id} value={product.id}>{product.name} ({product.sku})</option>)}</select></label>
               <div className="text-xs text-slate-500">Available<p className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{form.warehouseId && item.productId ? available(item.productId) : "—"}</p></div>
-              <label className="text-xs font-medium text-slate-500">Quantity *<input required type="number" min="1" step="1" value={item.quantity} onChange={(event) => updateItem(index, "quantity", event.target.value)} className={`${inputClass} mt-1.5`} /></label>
+              <label className="text-xs font-medium text-slate-500">Quantity *<input required type="number" min="0.001" step="0.001" value={item.quantity} onChange={(event) => updateItem(index, "quantity", event.target.value)} className={`${inputClass} mt-1.5`} /></label>
               <button type="button" disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, itemIndex) => itemIndex !== index) })} aria-label="Remove line" className="rounded-lg p-2.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 size={17} /></button>
             </div>)}
           </div>

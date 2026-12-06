@@ -1,19 +1,37 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Pencil, Power, Plus, Search, Tags, X, XCircle } from "lucide-react";
-import { getMockCategories, getMockProducts, saveMockCategories, saveMockProducts } from "../services/mockCatalog";
-import { useAuth } from "../context/AuthContext";
-import { addMockAuditLog } from "../services/mockAuditLogs";
+import { getApiErrorMessage } from "../services/api";
+import { createCategory, listCategories, setCategoryStatus, updateCategory } from "../services/catalogApi";
 
 const emptyForm = { name: "", description: "" };
 
 function ProductCategories() {
-  const { currentUser } = useAuth();
-  const [categories, setCategories] = useState(() => getMockCategories());
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editingCategory, setEditingCategory] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
+
+  const fetchCategories = useCallback(() => listCategories(), []);
+
+  useEffect(() => {
+    let active = true;
+    fetchCategories()
+      .then((rows) => { if (active) { setCategories(rows); setPageError(""); } })
+      .catch((requestError) => { if (active) setPageError(getApiErrorMessage(requestError, "Unable to load categories.")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fetchCategories]);
+
+  const refreshCategories = async () => {
+    const rows = await fetchCategories();
+    setCategories(rows);
+    setPageError("");
+  };
 
   const filteredCategories = useMemo(() => categories.filter((category) => {
     const matchesSearch = `${category.name} ${category.description}`.toLowerCase().includes(search.trim().toLowerCase());
@@ -41,50 +59,39 @@ function ProductCategories() {
     setError("");
   };
 
-  const saveCategory = (event) => {
+  const saveCategory = async (event) => {
     event.preventDefault();
     const name = form.name.trim();
     if (!name) {
       setError("Enter a category name.");
       return;
     }
-    if (categories.some((category) => category.name.toLowerCase() === name.toLowerCase() && category.id !== editingCategory?.id)) {
-      setError("A category with this name already exists.");
-      return;
+    setSaving(true);
+    setError("");
+    try {
+      const data = { name, description: form.description.trim() };
+      if (editingCategory) await updateCategory(editingCategory.id, data);
+      else await createCategory(data);
+      await refreshCategories();
+      closeModal();
+    } catch (requestError) {
+      setError(getApiErrorMessage(requestError, "Unable to save category."));
+    } finally {
+      setSaving(false);
     }
-
-    const updated = editingCategory
-      ? categories.map((category) => category.id === editingCategory.id
-        ? { ...category, name, description: form.description.trim() }
-        : category)
-      : [{
-          id: `cat-${Date.now()}`,
-          name,
-          description: form.description.trim(),
-          status: "ACTIVE",
-        }, ...categories];
-
-    if (editingCategory && editingCategory.name !== name) {
-      const products = getMockProducts();
-      saveMockProducts(products.map((product) => product.category === editingCategory.name
-        ? { ...product, category: name }
-        : product));
-    }
-
-    setCategories(updated);
-    saveMockCategories(updated);
-    addMockAuditLog({ action: editingCategory ? "UPDATE" : "CREATE", entityType: "PRODUCT_CATEGORY", entityId: editingCategory?.id || updated[0].id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", beforeAfter: editingCategory ? { before: editingCategory, after: { ...editingCategory, name, description: form.description.trim() } } : updated[0] });
-    closeModal();
   };
 
-  const toggleStatus = (category) => {
-    const nextStatus = category.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    const action = nextStatus === "ACTIVE" ? "reactivate" : "deactivate";
+  const toggleStatus = async (category) => {
+    const active = category.status !== "ACTIVE";
+    const action = active ? "reactivate" : "deactivate";
     if (!window.confirm(`Are you sure you want to ${action} “${category.name}”?`)) return;
-    const updated = categories.map((item) => item.id === category.id ? { ...item, status: nextStatus } : item);
-    setCategories(updated);
-    saveMockCategories(updated);
-    addMockAuditLog({ action: nextStatus === "ACTIVE" ? "REACTIVATE" : "DEACTIVATE", entityType: "PRODUCT_CATEGORY", entityId: category.id, performedBy: currentUser?.fullName || currentUser?.username || "Current User", beforeAfter: { before: category.status, after: nextStatus } });
+    setPageError("");
+    try {
+      await setCategoryStatus(category.id, active);
+      await refreshCategories();
+    } catch (requestError) {
+      setPageError(getApiErrorMessage(requestError, `Unable to ${action} category.`));
+    }
   };
 
   const cardClass = "rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900";
@@ -99,6 +106,8 @@ function ProductCategories() {
         </div>
         <button onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"><Plus size={18} />Create Category</button>
       </div>
+
+      {pageError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{pageError}</div>}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard title="Total Categories" value={categories.length} icon={Tags} className={cardClass} />
@@ -121,7 +130,7 @@ function ProductCategories() {
           <table className="w-full min-w-[650px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400"><tr><th className="px-5 py-4">Category</th><th className="px-5 py-4">Description</th><th className="px-5 py-4">Status</th><th className="px-5 py-4 text-right">Actions</th></tr></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredCategories.length === 0 ? <tr><td colSpan="4" className="px-5 py-12 text-center text-slate-400">No categories match your search.</td></tr> : filteredCategories.map((category) => (
+              {loading ? <tr><td colSpan="4" className="px-5 py-12 text-center text-slate-400">Loading categories…</td></tr> : filteredCategories.length === 0 ? <tr><td colSpan="4" className="px-5 py-12 text-center text-slate-400">No categories match your search.</td></tr> : filteredCategories.map((category) => (
                 <tr key={category.id} className="hover:bg-emerald-50/40 dark:hover:bg-slate-800/50">
                   <td className="px-5 py-4 font-semibold text-slate-800 dark:text-white">{category.name}</td>
                   <td className="px-5 py-4 text-slate-500 dark:text-slate-300">{category.description || "—"}</td>
@@ -141,12 +150,12 @@ function ProductCategories() {
 
       {editingCategory !== null && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
         <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800"><div><h2 className="text-lg font-bold text-slate-800 dark:text-white">{editingCategory ? "Edit Category" : "Create Category"}</h2><p className="mt-1 text-sm text-slate-500">Category changes are saved to the local demo data.</p></div><button onClick={closeModal} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={19} /></button></div>
+          <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800"><div><h2 className="text-lg font-bold text-slate-800 dark:text-white">{editingCategory ? "Edit Category" : "Create Category"}</h2><p className="mt-1 text-sm text-slate-500">Changes are saved to the server.</p></div><button onClick={closeModal} aria-label="Close" disabled={saving} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={19} /></button></div>
           <form onSubmit={saveCategory} className="space-y-4 p-5">
-            <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Category Name *</span><input autoFocus required maxLength={80} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></label>
-            <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Description</span><textarea rows={3} maxLength={300} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></label>
+            <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Category Name *</span><input autoFocus required maxLength={100} disabled={saving} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></label>
+            <label className="block"><span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">Description</span><textarea rows={3} maxLength={100} disabled={saving} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white" /></label>
             {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-            <div className="flex justify-end gap-3 border-t border-slate-100 pt-4 dark:border-slate-800"><button type="button" onClick={closeModal} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">Cancel</button><button className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">{editingCategory ? "Save Changes" : "Create Category"}</button></div>
+            <div className="flex justify-end gap-3 border-t border-slate-100 pt-4 dark:border-slate-800"><button type="button" onClick={closeModal} disabled={saving} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">Cancel</button><button disabled={saving} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">{saving ? "Saving…" : editingCategory ? "Save Changes" : "Create Category"}</button></div>
           </form>
         </div>
       </div>}

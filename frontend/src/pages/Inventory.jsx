@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Package,
@@ -12,24 +12,8 @@ import {
   ClipboardList,
 } from "lucide-react";
 
-import { getMockProducts } from "../services/mockCatalog";
-import {
-  initialInventory,
-  initialMovements,
-} from "../data/inventory";
-import { getMockWarehouses } from "../services/mockWarehouses";
-
-const INVENTORY_KEY = "inventoryBalances";
-const MOVEMENTS_KEY = "inventoryMovements";
-
-function readLocalData(key, fallback) {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+import { getApiErrorMessage } from "../services/api";
+import { listInventory, listMovements, listWarehouses } from "../services/operationsApi";
 
 function getStockStatus(quantity, minimumStock) {
   if (quantity === 0) {
@@ -54,11 +38,11 @@ function getStockStatus(quantity, minimumStock) {
 
 function getMovementLabel(type) {
   switch (type) {
-    case "GOODS_RECEIPT":
+    case "RECEIPT":
       return "Goods Receipt";
-    case "STOCK_ISSUE":
+    case "ISSUE":
       return "Stock Issue";
-    case "STOCK_ADJUSTMENT":
+    case "ADJUSTMENT":
       return "Stock Adjustment";
     default:
       return type;
@@ -70,14 +54,21 @@ function Inventory() {
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [inventoryData] = useState(() =>
-    readLocalData(INVENTORY_KEY, initialInventory)
-  );
-  const [movementData] = useState(() =>
-    readLocalData(MOVEMENTS_KEY, initialMovements)
-  );
-  const [warehouses] = useState(() => getMockWarehouses());
-  const [products] = useState(() => getMockProducts());
+  const [inventoryData, setInventoryData] = useState([]);
+  const [movementData, setMovementData] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
+  useEffect(() => {
+    Promise.all([listInventory(), listWarehouses()]).then(([items, locations]) => {
+      setInventoryData(items.map((item) => ({ ...item, productId: item.product_id, quantity: Number(item.quantity), minimumStock: Number(item.minimum_stock), warehouseId: locations[0]?.id })));
+      setWarehouses(locations);
+    }).catch((e) => setPageError(getApiErrorMessage(e, "Unable to load inventory."))).finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    if (!selectedProduct) { setMovementData([]); return; }
+    listMovements({ product_id: selectedProduct.productId }).then((rows) => setMovementData(rows.map((row) => ({ ...row, productId: row.product_id, quantityChange: Number(row.quantity_change), date: row.created_at, type: row.movement_type, reference: row.document_id ?? "—", note: row.note, warehouseId: row.warehouse_id })))).catch((e) => setPageError(getApiErrorMessage(e, "Unable to load stock movements.")));
+  }, [selectedProduct, warehouses]);
 
   // Join Product information with Inventory balances.
   // Inventory quantity remains separate from Product master data.
@@ -86,13 +77,11 @@ function Inventory() {
       .filter((item) => {
         return (
           warehouseFilter === "ALL" ||
-          item.warehouseId === warehouseFilter
+          String(item.warehouseId) === String(warehouseFilter)
         );
       })
       .map((item) => {
-        const product = products.find(
-          (p) => p.id === item.productId
-        );
+        const product = item;
 
         const warehouse = warehouses.find(
           (w) => w.id === item.warehouseId
@@ -100,20 +89,20 @@ function Inventory() {
 
         if (!product) return null;
 
-        const minimumStock = Number(product.minimumStock ?? 0);
+        const minimumStock = Number(item.minimumStock ?? 0);
 
         return {
           ...item,
-          productName: product.name,
-          sku: product.sku,
-          category: product.category,
+          productName: item.name,
+          sku: item.sku,
+          category: item.category_name,
           minimumStock,
           warehouseName: warehouse?.name ?? "Unknown Warehouse",
           stockStatus: getStockStatus(item.quantity, minimumStock),
         };
       })
       .filter(Boolean);
-  }, [warehouseFilter, inventoryData, warehouses, products]);
+  }, [warehouseFilter, inventoryData, warehouses]);
 
   const filteredInventory = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -157,7 +146,7 @@ function Inventory() {
         (movement) =>
           movement.productId === selectedProduct.productId &&
           (warehouseFilter === "ALL" ||
-            movement.warehouseId === warehouseFilter)
+            String(movement.warehouseId) === String(warehouseFilter))
         )
         .sort((a, b) => {
           const dateCompare = String(b.date).localeCompare(String(a.date));
@@ -200,6 +189,7 @@ function Inventory() {
 
       {/* Page heading */}
       <div>
+        {pageError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{pageError}</p>}
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <span>Inventory Management</span>
           <span>/</span>
@@ -330,7 +320,7 @@ function Inventory() {
             </thead>
 
             <tbody className="divide-y divide-slate-100">
-              {filteredInventory.length === 0 ? (
+          {loading ? <tr><td colSpan="7" className="px-5 py-12 text-center text-slate-400">Loading inventory…</td></tr> : filteredInventory.length === 0 ? (
                 <tr>
                   <td
                     colSpan="8"
@@ -452,11 +442,10 @@ function Inventory() {
                       (w) => w.id === movement.warehouseId
                     );
 
-                    const isReceipt =
-                      movement.type === "GOODS_RECEIPT";
+                    const isReceipt = movement.type === "RECEIPT";
 
                     const isIssue =
-                      movement.type === "STOCK_ISSUE";
+                      movement.type === "ISSUE";
 
                     return (
                       <tr key={movement.id}>

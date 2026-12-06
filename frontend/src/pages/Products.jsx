@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -17,28 +17,23 @@ import ProductTable from "../components/products/ProductTable";
 import ProductModal from "../components/products/ProductModal";
 import DeleteProductModal from "../components/products/DeleteProductModal";
 
-import { getMockCategories, getMockInventory, getMockProducts, saveMockProducts } from "../services/mockCatalog";
-import { getMockSuppliers } from "../services/mockSuppliers";
-import { useAuth } from "../context/AuthContext";
-import { addMockAuditLog } from "../services/mockAuditLogs";
+import { getApiErrorMessage } from "../services/api";
+import { listCategories, listInventoryBalances, listProducts, createProduct as createProductApi, updateProduct as updateProductApi, setProductStatus } from "../services/catalogApi";
 
 function Products() {
-  const { currentUser } = useAuth();
-  const actor = currentUser?.fullName || currentUser?.username || "Current User";
   // Product information
-  const [products, setProducts] = useState(() => getMockProducts());
-  const [categoryRecords] = useState(() => getMockCategories());
-  const [supplierRecords] = useState(() => getMockSuppliers());
+  const [products, setProducts] = useState([]);
+  const [categoryRecords, setCategoryRecords] = useState([]);
 
   // Inventory information
-  const [inventory] = useState(() => getMockInventory());
+  const [inventory, setInventory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
 
   // Search and filters
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] =
     useState("All Categories");
-  const [supplierFilter, setSupplierFilter] =
-    useState("All Suppliers");
   const [statusFilter, setStatusFilter] =
     useState("All Status");
 
@@ -50,6 +45,30 @@ function Products() {
   const [modalMode, setModalMode] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [deleteProduct, setDeleteProduct] = useState(null);
+
+  const fetchCatalog = useCallback(() => Promise.all([listProducts(), listCategories(), listInventoryBalances()]), []);
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalog()
+      .then(([productRows, categoryRows, inventoryRows]) => {
+        if (!active) return;
+        setProducts(productRows);
+        setCategoryRecords(categoryRows);
+        setInventory(inventoryRows);
+      })
+      .catch((requestError) => { if (active) setPageError(getApiErrorMessage(requestError, "Unable to load product data.")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fetchCatalog]);
+
+  const refreshCatalog = async () => {
+    const [productRows, categoryRows, inventoryRows] = await fetchCatalog();
+    setProducts(productRows);
+    setCategoryRecords(categoryRows);
+    setInventory(inventoryRows);
+    setPageError("");
+  };
 
   // Calculate stock from Inventory records
   const productsWithStock = useMemo(() => {
@@ -82,10 +101,6 @@ function Products() {
         categoryFilter === "All Categories" ||
         product.category === categoryFilter;
 
-      const matchesSupplier =
-        supplierFilter === "All Suppliers" ||
-        product.supplier === supplierFilter;
-
       const matchesStatus =
         statusFilter === "All Status" ||
         (statusFilter === "Active" &&
@@ -103,7 +118,6 @@ function Products() {
       return (
         matchesSearch &&
         matchesCategory &&
-        matchesSupplier &&
         matchesStatus
       );
     });
@@ -111,7 +125,6 @@ function Products() {
     productsWithStock,
     search,
     categoryFilter,
-    supplierFilter,
     statusFilter,
   ]);
 
@@ -153,78 +166,44 @@ function Products() {
   };
 
   // Save product
-  const saveProduct = (form) => {
-    const duplicateSku = products.some((product) =>
-      product.sku.trim().toLowerCase() === form.sku.trim().toLowerCase() &&
-      product.id !== selectedProduct?.id
-    );
-    if (duplicateSku) return { error: "A product with this SKU already exists." };
-    if (!categoryRecords.some((category) => category.name === form.category && category.status === "ACTIVE") &&
-      form.category !== selectedProduct?.category) {
+  const saveProduct = async (form) => {
+    const category = categoryRecords.find((record) => record.name === form.category && (record.status === "ACTIVE" || record.name === selectedProduct?.category));
+    if (!category) {
       return { error: "Choose an active product category." };
     }
-    if (!supplierRecords.some((supplier) => supplier.name === form.supplier && supplier.status === "ACTIVE") &&
-      form.supplier !== selectedProduct?.supplier) {
-      return { error: "Choose an active supplier." };
+    try {
+      if (modalMode === "add") {
+        await createProductApi(form, category.id);
+        setCurrentPage(1);
+      } else if (modalMode === "edit") {
+        await updateProductApi(selectedProduct.id, form, category.id);
+      }
+      await refreshCatalog();
+      return { success: true };
+    } catch (requestError) {
+      return { error: getApiErrorMessage(requestError, "Unable to save product.") };
     }
-
-    if (modalMode === "add") {
-      const newId =
-        Math.max(0, ...products.map((product) => product.id)) + 1;
-      const newProduct = {
-        ...form,
-        id: newId,
-      };
-
-      const updated = [
-        newProduct,
-        ...products,
-      ];
-      setProducts(updated);
-      saveMockProducts(updated);
-      addMockAuditLog({ action: "CREATE", entityType: "PRODUCT", entityId: String(newId), performedBy: actor, beforeAfter: newProduct });
-
-      setCurrentPage(1);
-    }
-
-    if (modalMode === "edit") {
-      const updated = products.map((product) =>
-          product.id === selectedProduct.id
-            ? { ...product, ...form }
-            : product
-      );
-      setProducts(updated);
-      saveMockProducts(updated);
-      addMockAuditLog({ action: "UPDATE", entityType: "PRODUCT", entityId: String(selectedProduct.id), performedBy: actor, beforeAfter: { before: selectedProduct, after: form } });
-    }
-
-    closeModal();
-    return { success: true };
   };
 
   // Deactivate product instead of permanently deleting it
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteProduct) return;
-
-    const updated = products.map((product) =>
-        product.id === deleteProduct.id
-          ? { ...product, status: "Inactive" }
-          : product
-    );
-    setProducts(updated);
-    saveMockProducts(updated);
-    addMockAuditLog({ action: "DEACTIVATE", entityType: "PRODUCT", entityId: String(deleteProduct.id), performedBy: actor, beforeAfter: { before: deleteProduct.status, after: "Inactive" } });
-
-    setDeleteProduct(null);
+    try {
+      await setProductStatus(deleteProduct.id, false);
+      await refreshCatalog();
+      setDeleteProduct(null);
+    } catch (requestError) {
+      setPageError(getApiErrorMessage(requestError, "Unable to deactivate product."));
+    }
   };
 
-  const reactivateProduct = (product) => {
-    const updated = products.map((item) => item.id === product.id
-      ? { ...item, status: "Active" }
-      : item);
-    setProducts(updated);
-    saveMockProducts(updated);
-    addMockAuditLog({ action: "REACTIVATE", entityType: "PRODUCT", entityId: String(product.id), performedBy: actor, beforeAfter: { before: "Inactive", after: "Active" } });
+  const reactivateProduct = async (product) => {
+    try {
+      await setProductStatus(product.id, true);
+      await refreshCatalog();
+    } catch (requestError) {
+      setPageError(getApiErrorMessage(requestError, "Unable to reactivate product."));
+    }
   };
 
   // Export products to CSV
@@ -234,9 +213,7 @@ function Products() {
       "SKU",
       "Product Name",
       "Category",
-      "Supplier",
-      "Cost Price",
-      "Selling Price",
+      "Base Unit",
       "Stock",
       "Minimum Stock",
       "Status",
@@ -247,9 +224,7 @@ function Products() {
       product.sku,
       product.name,
       product.category,
-      product.supplier,
-      product.costPrice,
-      product.sellingPrice,
+      product.baseUnit,
       product.stock,
       product.minimumStock,
       product.status,
@@ -348,6 +323,8 @@ function Products() {
         </button>
       </div>
 
+      {pageError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{pageError}</div>}
+
       {/* Summary cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {stats.map((item) => {
@@ -419,20 +396,6 @@ function Products() {
               </select>
 
               <select
-                value={supplierFilter}
-                onChange={(e) => {
-                  setSupplierFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={selectClass}
-              >
-                <option>All Suppliers</option>
-                {supplierRecords.map((supplier) => (
-                  <option key={supplier.id} value={supplier.name}>{supplier.name}</option>
-                ))}
-              </select>
-
-              <select
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value);
@@ -469,13 +432,13 @@ function Products() {
         </div>
 
         {/* Product table */}
-        <ProductTable
+        {loading ? <div className="px-5 py-12 text-center text-sm text-slate-400">Loading products…</div> : <ProductTable
           products={displayedProducts}
           onView={(product) => openModal("view", product)}
           onEdit={(product) => openModal("edit", product)}
           onDelete={setDeleteProduct}
           onReactivate={reactivateProduct}
-        />
+        />}
 
         {/* Pagination */}
         <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row dark:border-slate-800">
@@ -527,7 +490,6 @@ function Products() {
           mode={modalMode}
           product={selectedProduct}
           categories={categoryRecords.filter((category) => category.status === "ACTIVE" || category.name === selectedProduct?.category)}
-          suppliers={supplierRecords.filter((supplier) => supplier.status === "ACTIVE" || supplier.name === selectedProduct?.supplier).map((supplier) => supplier.name)}
           onClose={closeModal}
           onSave={saveProduct}
         />

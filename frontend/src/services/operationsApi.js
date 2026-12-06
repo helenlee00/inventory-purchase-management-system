@@ -1,0 +1,28 @@
+import api from "./api";
+
+async function getAll(path, params = {}) {
+  const first = await api.get(path, { params: { page: 1, limit: 100, ...params } });
+  const pages = Number(first.data.total_pages || 1);
+  if (pages <= 1) return first.data.items || [];
+  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => api.get(path, { params: { page: i + 2, limit: 100, ...params } }).then((r) => r.data.items)));
+  return [...(first.data.items || []), ...rest.flat()];
+}
+
+export const listWarehouses = () => api.get("/warehouses").then((r) => r.data);
+export const updateWarehouse = (id, data) => api.patch(`/warehouses/${id}`, data).then((r) => r.data);
+export const listInventory = (params) => getAll("/inventory", params);
+export const listMovements = (params) => getAll("/inventory/movements", params);
+export const listStockIssues = (params) => getAll("/stock-issues", params);
+export const createStockIssue = (data) => api.post("/stock-issues", data).then((r) => r.data);
+export const confirmStockIssue = (id) => api.post(`/stock-issues/${id}/confirm`).then((r) => r.data);
+export const cancelStockIssue = (id) => api.post(`/stock-issues/${id}/cancel`).then((r) => r.data);
+export const listStockCounts = (params) => getAll("/stock-counts", params);
+export const createStockCount = (data) => api.post("/stock-counts", data).then((r) => r.data);
+export const updateStockCount = (id, data) => api.patch(`/stock-counts/${id}`, data).then((r) => r.data);
+export const completeStockCount = (id) => api.post(`/stock-counts/${id}/complete`).then((r) => r.data);
+export const cancelStockCount = (id) => api.post(`/stock-counts/${id}/cancel`).then((r) => r.data);
+export const listStockAdjustments = () => getAll("/stock-adjustments");
+export const createStockAdjustment = (data) => api.post("/stock-adjustments", data).then((r) => r.data);
+export const listAuditLogs = (params) => getAll("/audit-logs", params);
+export const getDashboardSummary = () => api.get("/dashboard/summary").then((r) => r.data);
+export const getReport = (name, params) => api.get(`/reports/${name}`, { params }).then((r) => r.data);
