@@ -4,9 +4,10 @@ import StockCountModal from "../components/stock-counts/StockCountModal";
 import { getApiErrorMessage } from "../services/api";
 import { listProducts } from "../services/catalogApi";
 import { listInventory, listStockCounts, listWarehouses, createStockCount, updateStockCount, completeStockCount, cancelStockCount } from "../services/operationsApi";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 const mapCount=x=>({...x,displayId:x.code,date:x.count_date,warehouseId:String(x.warehouse_id),items:x.lines.map(l=>({productId:l.product_id,sku:l.sku,productName:l.product_name,systemQuantity:Number(l.system_quantity),countedQuantity:l.counted_quantity===null?null:Number(l.counted_quantity),variance:l.variance===null?null:Number(l.variance)}))});
-export default function StockCounts(){const [counts,setCounts]=useState([]),[products,setProducts]=useState([]),[inventory,setInventory]=useState([]),[warehouses,setWarehouses]=useState([]),[editing,setEditing]=useState(null),[search,setSearch]=useState(""),[status,setStatus]=useState("ALL"),[error,setError]=useState(""),[loading,setLoading]=useState(true);
+export default function StockCounts(){const [counts,setCounts]=useState([]),[products,setProducts]=useState([]),[inventory,setInventory]=useState([]),[warehouses,setWarehouses]=useState([]),[editing,setEditing]=useState(null),[search,setSearch]=useUrlSearch(),[status,setStatus]=useState("ALL"),[error,setError]=useState(""),[loading,setLoading]=useState(true);
  const refresh=useCallback(async()=>{const [c,p,i,w]=await Promise.all([listStockCounts(),listProducts(),listInventory(),listWarehouses()]);setCounts(c.map(mapCount));setProducts(p);setInventory(i.map(x=>({productId:x.product_id,warehouseId:String(w[0]?.id||""),quantity:Number(x.quantity)})));setWarehouses(w)},[]);useEffect(()=>{refresh().catch(e=>setError(getApiErrorMessage(e,"Unable to load stock counts."))).finally(()=>setLoading(false))},[refresh]);
  // Order: create (new count) -> save quantities -> upload queued photos -> submit.
  // On failure the created count is returned, so a retry continues it instead of creating another.

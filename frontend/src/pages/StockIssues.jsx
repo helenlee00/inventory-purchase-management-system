@@ -4,9 +4,10 @@ import StockIssueModal from "../components/stock-issues/StockIssueModal";
 import { getApiErrorMessage } from "../services/api";
 import { listProducts } from "../services/catalogApi";
 import { listInventory, listStockIssues, listWarehouses, createStockIssue, confirmStockIssue, cancelStockIssue } from "../services/operationsApi";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 const typeLabels={SALE:"Sale",DAMAGED_EXPIRED:"Damaged / Expired",INTERNAL_USE:"Internal Use",OTHER:"Other"};
-export default function StockIssues(){const [issues,setIssues]=useState([]),[products,setProducts]=useState([]),[warehouses,setWarehouses]=useState([]),[inventory,setInventory]=useState([]),[showModal,setShowModal]=useState(false),[search,setSearch]=useState(""),[statusFilter,setStatusFilter]=useState("ALL"),[typeFilter,setTypeFilter]=useState("ALL"),[expanded,setExpanded]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
+export default function StockIssues(){const [issues,setIssues]=useState([]),[products,setProducts]=useState([]),[warehouses,setWarehouses]=useState([]),[inventory,setInventory]=useState([]),[showModal,setShowModal]=useState(false),[search,setSearch]=useUrlSearch(),[statusFilter,setStatusFilter]=useState("ALL"),[typeFilter,setTypeFilter]=useState("ALL"),[expanded,setExpanded]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const refresh=useCallback(async()=>{const [rows,p,w,i]=await Promise.all([listStockIssues(),listProducts(),listWarehouses(),listInventory()]);setIssues(rows.map(x=>({...x,displayId:x.code,date:x.issue_date,type:x.issue_type,items:x.lines.map(l=>({productId:l.product_id,productName:l.product_name,sku:l.sku,quantity:Number(l.quantity)}))})));setProducts(p);setWarehouses(w);setInventory(i.map(x=>({productId:x.product_id,warehouseId:String(w[0]?.id||""),quantity:Number(x.quantity)})));},[]);
  useEffect(()=>{refresh().catch(e=>setError(getApiErrorMessage(e,"Unable to load stock issues."))).finally(()=>setLoading(false))},[refresh]);
  const filtered=useMemo(()=>issues.filter(x=>[x.displayId,x.reason,x.note,...x.items.flatMap(l=>[l.productName,l.sku])].join(" ").toLowerCase().includes(search.trim().toLowerCase())&&(statusFilter==="ALL"||x.status===statusFilter)&&(typeFilter==="ALL"||x.type===typeFilter)),[issues,search,statusFilter,typeFilter]);

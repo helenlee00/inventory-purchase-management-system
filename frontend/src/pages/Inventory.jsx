@@ -14,6 +14,7 @@ import {
 
 import { getApiErrorMessage } from "../services/api";
 import { listInventory, listMovements, listWarehouses } from "../services/operationsApi";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 function getStockStatus(quantity, minimumStock) {
   if (quantity === 0) {
@@ -50,7 +51,7 @@ function getMovementLabel(type) {
 }
 
 function Inventory() {
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selectedProduct, setSelectedProduct] = useState(null);

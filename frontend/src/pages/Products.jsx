@@ -19,6 +19,7 @@ import DeleteProductModal from "../components/products/DeleteProductModal";
 
 import { getApiErrorMessage } from "../services/api";
 import { listCategories, listInventoryBalances, listProducts, createProduct as createProductApi, updateProduct as updateProductApi, setProductStatus } from "../services/catalogApi";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 function Products() {
   // Product information
@@ -31,7 +32,7 @@ function Products() {
   const [pageError, setPageError] = useState("");
 
   // Search and filters
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [categoryFilter, setCategoryFilter] =
     useState("All Categories");
   const [statusFilter, setStatusFilter] =

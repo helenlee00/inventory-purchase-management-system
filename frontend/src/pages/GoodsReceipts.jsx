@@ -22,6 +22,7 @@ import {
   listReceiptWarehouses,
   updateGoodsReceipt,
 } from "../services/goodsReceiptsApi";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -33,7 +34,7 @@ function GoodsReceipts() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useUrlSearch();
   const [statusFilter, setStatusFilter] = useState("All");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
