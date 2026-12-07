@@ -21,6 +21,17 @@ export const createStockCount = (data) => api.post("/stock-counts", data).then((
 export const updateStockCount = (id, data) => api.patch(`/stock-counts/${id}`, data).then((r) => r.data);
 export const completeStockCount = (id) => api.post(`/stock-counts/${id}/complete`).then((r) => r.data);
 export const cancelStockCount = (id) => api.post(`/stock-counts/${id}/cancel`).then((r) => r.data);
+// Evidence photos. The default JSON header would turn FormData into JSON: ask for
+// multipart and axios lets the browser add the boundary.
+export const uploadCountAttachment = (countId, file, caption) => {
+  const form = new FormData();
+  form.append("file", file);
+  if (caption) form.append("caption", caption);
+  return api.post(`/stock-counts/${countId}/attachments`, form, { headers: { "Content-Type": "multipart/form-data" } }).then((r) => r.data);
+};
+// Photos need the Bearer token, so an <img src> cannot load them directly: fetch a blob.
+export const getCountAttachmentBlob = (countId, attachmentId) => api.get(`/stock-counts/${countId}/attachments/${attachmentId}`, { responseType: "blob" }).then((r) => r.data);
+export const deleteCountAttachment = (countId, attachmentId) => api.delete(`/stock-counts/${countId}/attachments/${attachmentId}`);
 export const listStockAdjustments = () => getAll("/stock-adjustments");
 export const createStockAdjustment = (data) => api.post("/stock-adjustments", data).then((r) => r.data);
 export const listAuditLogs = (params) => getAll("/audit-logs", params);
