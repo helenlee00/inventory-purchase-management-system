@@ -2,9 +2,10 @@
 
 Every document is replayed through the real services, in time order: receipts and
 issues are created and confirmed, counts are counted and submitted, adjustments are
-made from counts. Stock balances, movements and audit logs therefore come from the
-same code as in production. After each step, the timestamps that step wrote are moved
-back to the time given in the file, so the history reads as it happened.
+made from counts. A count that finds a difference gets a placeholder evidence photo
+(the file has no real photos). Stock balances, movements and audit logs therefore come
+from the same code as in production. After each step, the timestamps that step wrote
+are moved back to the time given in the file, so the history reads as it happened.
 
 Usage (from backend/, after `uv run alembic upgrade head`):
     uv run python -m warehouse_inventory_backend.scripts.load_sample_data [path] [--reset]
@@ -18,7 +19,9 @@ type RESET. Never use it on a database with real data.
 import argparse
 import getpass
 import json
+import struct
 import sys
+import zlib
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -78,6 +81,8 @@ SECTIONS = (
 DOCUMENT_SECTIONS = ("goods_receipts", "stock_issues", "stock_counts", "stock_adjustments")
 
 Step = tuple[datetime, str | None, Callable[[], Any]]  # (when, who, service call)
+
+PLACEHOLDER_CAPTION = "Sample data: placeholder, not a real photo"
 
 
 class SampleDataError(Exception):
@@ -201,6 +206,31 @@ def verify(db: Session) -> None:
     for balance in db.scalars(select(InventoryBalance)):
         if totals.get(balance.product_id, Decimal(0)) != balance.quantity:
             raise SampleDataError(f"Stock of product {balance.product_id} does not match movements")
+
+
+def placeholder_png(width: int = 320, height: int = 200) -> bytes:
+    """A plain grey PNG with a darker cross, built by hand (no image library needed)."""
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        crc = zlib.crc32(kind + body) & 0xFFFFFFFF
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", crc)
+
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)  # filter: none
+        for x in range(width):
+            on_cross = (
+                abs(x * height - y * width) < width * 2
+                or abs((width - x) * height - y * width) < width * 2
+            )
+            rows.append(150 if on_cross else 220)
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)  # 8-bit grey
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+        + chunk(b"IEND", b"")
+    )
 
 
 # ---- loading -------------------------------------------------------------------------
@@ -406,6 +436,7 @@ class SampleDataLoader:
             ),
         ]
         if row["status"] == "COMPLETED":
+            steps.append((moment, user, lambda: self._attach_evidence(row, user)))
             steps.append(
                 (
                     moment,
@@ -416,6 +447,19 @@ class SampleDataLoader:
                 )
             )
         return steps
+
+    def _attach_evidence(self, row: dict[str, Any], user: str) -> None:
+        """A count that finds a difference needs a photo before it is submitted."""
+        count_id = self.document_ids[row["ref"]]
+        if any(line.variance for line in counts.get_count(self.db, count_id).lines):
+            counts.add_attachment(
+                self.db,
+                count_id,
+                placeholder_png(),
+                f"{row['ref']}-sample.png",
+                PLACEHOLDER_CAPTION,
+                self.user_ids[user],
+            )
 
     def _receipt_data(self, row: dict[str, Any]) -> GoodsReceiptCreate:
         return GoodsReceiptCreate(

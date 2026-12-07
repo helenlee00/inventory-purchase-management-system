@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -18,6 +19,7 @@ from warehouse_inventory_backend.modules.products.models import Product
 from warehouse_inventory_backend.modules.stock_counts.models import (
     CountStatus,
     StockCount,
+    StockCountAttachment,
     StockCountLine,
 )
 from warehouse_inventory_backend.modules.stock_counts.schemas import (
@@ -30,6 +32,16 @@ from warehouse_inventory_backend.modules.warehouses.service import get_default_w
 class CountNotDraftError(ConflictError):
     code = "COUNT_NOT_DRAFT"
     message = "Only a draft count can be changed"
+
+
+class EvidenceRequiredError(BadRequestError):
+    code = "EVIDENCE_REQUIRED"
+    message = "Attach at least one photo as evidence: some products differ from the system"
+
+
+# Evidence photos (owner decision: kept in the database, required when a count differs).
+MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
+MAX_ATTACHMENTS = 10
 
 
 def _check_count_date(value: date) -> date:
@@ -192,6 +204,12 @@ def complete_count(db: Session, count_id: int, user_id: int) -> StockCount:
     # while people were counting are included in the comparison.
     product_ids = [line.product_id for line in count.lines]
     quantities = _system_quantities(db, count.warehouse_id, product_ids)
+    differs = any(
+        line.counted_quantity != quantities.get(line.product_id, Decimal(0)) for line in count.lines
+    )
+    if differs and not count.attachments:
+        raise EvidenceRequiredError(details={"field": "attachments"})
+
     variances = {}  # for the audit log
     for line in count.lines:
         line.system_quantity = quantities.get(line.product_id, Decimal(0))
@@ -216,3 +234,90 @@ def cancel_count(db: Session, count_id: int) -> StockCount:
     record_audit(db, AuditAction.CANCEL, count)
     db.commit()
     return count
+
+
+# ---- evidence photos ---------------------------------------------------------------
+def _image_type(data: bytes) -> str | None:
+    """The real type, from the first bytes: the file name and the browser can lie."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _safe_file_name(name: str | None) -> str:
+    """Keep only the last part of the name (no folders) and drop control characters."""
+    base = re.split(r"[\\/]", name or "")[-1]
+    base = re.sub(r"[\x00-\x1f\x7f]", "", base).strip()
+    return base[:255] or "photo"
+
+
+def add_attachment(
+    db: Session,
+    count_id: int,
+    data: bytes,
+    file_name: str | None,
+    caption: str | None,
+    user_id: int,
+) -> StockCountAttachment:
+    """Attach a photo to a draft count. `data` may hold one byte more than the limit:
+    that is how the caller tells us the file is too big without reading all of it."""
+    count = _lock_draft(db, count_id)
+    if not data:
+        raise BadRequestError("The file is empty", details={"field": "file"})
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise BadRequestError(
+            f"The photo is larger than {MAX_ATTACHMENT_BYTES // (1024 * 1024)} MB",
+            details={"field": "file"},
+        )
+    content_type = _image_type(data)
+    if content_type is None:
+        raise BadRequestError("Only PNG, JPEG or WebP photos", details={"field": "file"})
+    if len(count.attachments) >= MAX_ATTACHMENTS:
+        raise BadRequestError(
+            f"A count can have at most {MAX_ATTACHMENTS} photos", details={"field": "file"}
+        )
+
+    attachment = StockCountAttachment(
+        count_id=count.id,
+        file_name=_safe_file_name(file_name),
+        content_type=content_type,
+        size_bytes=len(data),
+        caption=(caption or "").strip() or None,
+        data=data,
+        uploaded_by=user_id,
+    )
+    db.add(attachment)
+    record_audit(
+        db,
+        AuditAction.UPDATE,
+        count,
+        extra_changes={"attachment": {"old": None, "new": attachment.file_name}},
+    )
+    db.commit()
+    return attachment
+
+
+def get_attachment(db: Session, count_id: int, attachment_id: int) -> StockCountAttachment:
+    attachment = db.get(StockCountAttachment, attachment_id)
+    if attachment is None or attachment.count_id != count_id:
+        raise NotFoundError("Photo not found", details={"id": attachment_id})
+    return attachment
+
+
+def delete_attachment(db: Session, count_id: int, attachment_id: int) -> None:
+    """Remove a photo from a draft count. Photos of a submitted count are evidence
+    and stay forever."""
+    count = _lock_draft(db, count_id)
+    attachment = get_attachment(db, count_id, attachment_id)
+    db.delete(attachment)
+    record_audit(
+        db,
+        AuditAction.UPDATE,
+        count,
+        extra_changes={"attachment": {"old": attachment.file_name, "new": None}},
+    )
+    db.commit()

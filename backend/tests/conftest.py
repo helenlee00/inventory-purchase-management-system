@@ -1,3 +1,4 @@
+import base64
 import os
 from collections.abc import Callable, Iterator
 
@@ -17,6 +18,11 @@ from warehouse_inventory_backend.modules.users.models import Permission, Role, U
 from warehouse_inventory_backend.modules.warehouses.models import (  # noqa: E402
     DEFAULT_WAREHOUSE_NAME,
     Warehouse,
+)
+
+# A real 1x1 PNG, used as the evidence photo of stock counts.
+TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 )
 
 # Same roles and permissions as the seed migration.
@@ -111,3 +117,21 @@ def login(api: TestClient) -> Callable[[str, str], dict[str, str]]:
         return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
     return _login
+
+
+@pytest.fixture
+def attach_photo(api: TestClient) -> Callable[..., dict]:
+    """Attach an evidence photo to a draft stock count; returns the attachment."""
+
+    def _attach(
+        count_id: int, headers: dict[str, str], data: bytes = TINY_PNG, name: str = "shelf.png"
+    ) -> dict:
+        response = api.post(
+            f"/api/v1/stock-counts/{count_id}/attachments",
+            headers=headers,
+            files={"file": (name, data, "image/png")},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _attach
