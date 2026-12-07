@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Menu, Search, Bell, Sun, Moon, ChevronDown, LogOut, UserRound, KeyRound, AlertTriangle,
+  Menu, Bell, Sun, Moon, ChevronDown, LogOut, UserRound, KeyRound, AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import GlobalSearch from "./GlobalSearch";
 import { getApiErrorMessage } from "../../services/api";
 import { listLowStockAlerts } from "../../services/stockAlertsApi";
 
@@ -85,10 +86,7 @@ function Navbar({ onToggleSidebar, darkMode, onToggleTheme }) {
         <button onClick={onToggleSidebar} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800" title="Toggle sidebar">
           <Menu size={21} />
         </button>
-        <div className="hidden items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 sm:flex dark:bg-slate-800">
-          <Search size={17} className="text-slate-400" />
-          <input type="text" placeholder="Search..." className="w-48 bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 dark:text-white" />
-        </div>
+        <GlobalSearch />
       </div>
 
       <div className="flex items-center gap-3">

@@ -3,6 +3,7 @@ import {
   Plus, Search, Pencil, Lock, Unlock, Users as UsersIcon, X, KeyRound, RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 const emptyForm = {
   username: "",
@@ -27,7 +28,7 @@ function Users() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [showModal, setShowModal] = useState(false);

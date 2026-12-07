@@ -4,13 +4,14 @@ import SupplierModal from "../components/suppliers/SupplierModal";
 import SupplierTable from "../components/suppliers/SupplierTable";
 import { getApiErrorMessage } from "../services/api";
 import { createSupplier, listSuppliers, setSupplierStatus, updateSupplier } from "../services/suppliersApi";
+import useUrlSearch from "../hooks/useUrlSearch";
 
 function Suppliers() {
   const [suppliers, setSuppliers] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useUrlSearch();
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [editingSupplier, setEditingSupplier] = useState(null);
 
