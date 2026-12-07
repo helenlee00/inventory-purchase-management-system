@@ -204,11 +204,16 @@ def test_only_products_on_the_count_can_be_counted_once(
 
 
 def test_complete_records_variances_without_changing_stock(
-    api: TestClient, staff: dict[str, str], draft: dict[str, Any], products: dict[str, int]
+    api: TestClient,
+    staff: dict[str, str],
+    draft: dict[str, Any],
+    products: dict[str, int],
+    attach_photo: Callable,
 ) -> None:
     _count_all(
         api, staff, draft, {products["COCA"]: 22, products["PEPSI"]: 12, products["FANTA"]: 0}
     )
+    attach_photo(draft["id"], staff)
 
     response = api.post(f"{COUNTS}/{draft['id']}/complete", headers=staff)
 
@@ -287,10 +292,12 @@ def test_variances_are_in_the_audit_log(
     products: dict[str, int],
     make_user: Callable,
     login: Callable,
+    attach_photo: Callable,
 ) -> None:
     _count_all(
         api, staff, draft, {products["COCA"]: 22, products["PEPSI"]: 12, products["FANTA"]: 0}
     )
+    attach_photo(draft["id"], staff, name="shelf-a.png")
     api.post(f"{COUNTS}/{draft['id']}/complete", headers=staff)
     make_user("admin", role="ADM")
 
@@ -298,10 +305,11 @@ def test_variances_are_in_the_audit_log(
         "/api/v1/audit-logs", headers=login("admin"), params={"entity_type": "STOCK_COUNT"}
     ).json()["items"]
 
-    assert [log["action"] for log in logs] == ["COMPLETE", "CREATE"]
+    assert [log["action"] for log in logs] == ["COMPLETE", "UPDATE", "CREATE"]
     assert logs[0]["changes"]["count.COCA"] == {"old": 24, "new": 22}
     assert "count.PEPSI" not in logs[0]["changes"]  # no difference, not listed
-    assert logs[1]["changes"]["lines"]["new"][0] == {
+    assert logs[1]["changes"] == {"attachment": {"old": None, "new": "shelf-a.png"}}
+    assert logs[2]["changes"]["lines"]["new"][0] == {
         "sku": "COCA",
         "system_quantity": 24,
         "counted_quantity": None,

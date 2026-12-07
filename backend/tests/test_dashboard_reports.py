@@ -123,7 +123,7 @@ def test_dashboard_summary(api: TestClient, staff: dict[str, str], shop: dict[st
 
 
 def test_dashboard_counts_waiting_for_adjustment(
-    api: TestClient, staff: dict[str, str], shop: dict[str, Any]
+    api: TestClient, staff: dict[str, str], shop: dict[str, Any], attach_photo: Callable
 ) -> None:
     for _ in range(2):  # COCA has 18: each count finds only 17
         count = api.post(
@@ -134,6 +134,7 @@ def test_dashboard_counts_waiting_for_adjustment(
             headers=staff,
             json={"lines": [{"product_id": shop["COCA"], "counted_quantity": 17}]},
         )
+        attach_photo(count["id"], staff)
         api.post(f"/api/v1/stock-counts/{count['id']}/complete", headers=staff)
     exact = api.post(
         "/api/v1/stock-counts", headers=staff, json={"product_ids": [shop["PEPSI"]]}
@@ -214,7 +215,9 @@ def test_sales_report_by_day_and_month(
 def test_sales_report_adds_up_a_week(
     api: TestClient, staff: dict[str, str], manager: dict[str, str], shop: dict[str, Any]
 ) -> None:
-    monday = date.today() - timedelta(days=date.today().weekday() + 14)  # two weeks ago
+    # Three weeks ago: the shop fixture sells Pepsi 8 days ago, which falls in
+    # the week two weeks back when today is a Monday.
+    monday = date.today() - timedelta(days=date.today().weekday() + 21)
     for day in (monday, monday + timedelta(days=3)):
         _issue(api, staff, {shop["COCA"]: 2}, issue_date=day.isoformat())
 

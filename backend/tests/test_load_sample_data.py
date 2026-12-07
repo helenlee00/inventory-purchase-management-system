@@ -17,10 +17,11 @@ from warehouse_inventory_backend.modules.goods_receipts.models import GoodsRecei
 from warehouse_inventory_backend.modules.inventory.models import InventoryBalance, StockMovement
 from warehouse_inventory_backend.modules.products.models import Product
 from warehouse_inventory_backend.modules.stock_adjustments.models import StockAdjustment
-from warehouse_inventory_backend.modules.stock_counts.models import StockCount
+from warehouse_inventory_backend.modules.stock_counts.models import StockCount, StockCountAttachment
 from warehouse_inventory_backend.modules.users.models import User
 from warehouse_inventory_backend.scripts import load_sample_data as loader_module
 from warehouse_inventory_backend.scripts.load_sample_data import (
+    PLACEHOLDER_CAPTION,
     SampleDataError,
     load_sample_data,
 )
@@ -77,6 +78,13 @@ def test_loads_the_sample_file(session_factory: sessionmaker[Session], sample: d
             "KIT-004": Decimal(1),
             "HOM-003": Decimal(-1),
         }
+        # Only SC-001 found differences, so only it has the placeholder photo.
+        photo = db.scalar(select(StockCountAttachment))
+        assert db.scalar(select(func.count()).select_from(StockCountAttachment)) == 1
+        assert photo.count_id == adjustment.count_id
+        assert photo.caption == PLACEHOLDER_CAPTION
+        assert photo.content_type == "image/png"
+        assert photo.created_at.year == 2026 and photo.created_at.month < 12
         statuses = dict(db.execute(select(StockCount.id, StockCount.status)).all())
         assert statuses == {1: "COMPLETED", 2: "DRAFT"}
         assert (

@@ -5,6 +5,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import TINY_PNG
+
 ADJUSTMENTS = "/api/v1/stock-adjustments"
 COUNTS = "/api/v1/stock-counts"
 
@@ -60,6 +62,11 @@ def _completed_count(
     count = api.post(COUNTS, headers=staff, json={"product_ids": list(counted)}).json()
     lines = [{"product_id": pid, "counted_quantity": qty} for pid, qty in counted.items()]
     api.patch(f"{COUNTS}/{count['id']}", headers=staff, json={"lines": lines})
+    api.post(  # evidence photo: required when the count finds a difference
+        f"{COUNTS}/{count['id']}/attachments",
+        headers=staff,
+        files={"file": ("shelf.png", TINY_PNG, "image/png")},
+    )
     response = api.post(f"{COUNTS}/{count['id']}/complete", headers=staff)
     assert response.status_code == 200, response.text
     return response.json()
