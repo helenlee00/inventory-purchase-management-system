@@ -4,6 +4,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import useUrlSearch from "../hooks/useUrlSearch";
+import ResetRequestsPanel from "../components/users/ResetRequestsPanel";
+import { announceResetRequestsChanged } from "../services/passwordResetsApi";
 
 const emptyForm = {
   username: "",
@@ -164,6 +166,7 @@ function Users() {
       return;
     }
     window.alert("Temporary password has been set. The user will be required to change it after signing in.");
+    announceResetRequestsChanged(); // a waiting 'forgot password' request of this user is now handled
     await fetchUsers();
   };
 
@@ -190,7 +193,7 @@ function Users() {
         <SummaryCard title="Active Users (current result)" value={activeCount} />
         <SummaryCard title="Administrator Accounts (current result)" value={adminCount} />
       </div>
-
+      <ResetRequestsPanel onChanged={fetchUsers} />
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-slate-800 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative min-w-[220px] flex-1 lg:max-w-sm">

@@ -7,6 +7,7 @@ import {
   LockKeyhole,
   UserRound,
 } from "lucide-react";
+import ForgotPasswordForm from "../components/auth/ForgotPasswordForm";
 import { useAuth } from "../context/AuthContext";
 
 function Login() {
@@ -19,6 +20,7 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   if (authLoading) {
     return (
@@ -86,12 +88,12 @@ function Login() {
             <span className="text-xl font-bold text-slate-800 dark:text-white">StockFlow</span>
           </div>
 
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Welcome back</h2>
-          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">{forgotOpen ? "Forgot password" : "Welcome back"}</h2>
+          {!forgotOpen && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
             Sign in with the account provided by your administrator.
-          </p>
+          </p>}
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          {forgotOpen ? <ForgotPasswordForm initialUsername={username} onBack={() => setForgotOpen(false)} /> : <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             <div>
               <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">
                 Username
@@ -110,9 +112,14 @@ function Login() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-200">
-                Password
-              </label>
+              <div className="mb-2 flex items-center justify-between">
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Password
+                </label>
+                <button type="button" onClick={() => { setError(""); setForgotOpen(true); }} className="text-xs font-semibold text-[#087078] hover:underline">
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
                 <LockKeyhole size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -147,7 +154,7 @@ function Login() {
             >
               {loading ? "Signing in..." : "Sign In"}
             </button>
-          </form>
+          </form>}
 
           <p className="mt-7 text-center text-xs text-slate-400">
             Need an account? Please contact your system administrator.
