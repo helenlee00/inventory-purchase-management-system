@@ -53,8 +53,27 @@ def _issue(
     return issue
 
 
+def _approved_issue(
+    api: TestClient,
+    staff: dict[str, str],
+    manager: dict[str, str],
+    attach_photo: Callable,
+    lines: dict[int, float],
+    **fields: Any,
+) -> dict[str, Any]:
+    """An issue that is not a sale: photo, submit, then the manager approves it."""
+    body = {**fields, "lines": [{"product_id": pid, "quantity": q} for pid, q in lines.items()]}
+    issue = api.post("/api/v1/stock-issues", headers=staff, json=body).json()
+    attach_photo(issue["id"], staff)
+    api.post(f"/api/v1/stock-issues/{issue['id']}/submit", headers=staff)
+    api.post(f"/api/v1/stock-issues/{issue['id']}/approve", headers=manager)
+    return issue
+
+
 @pytest.fixture
-def shop(api: TestClient, staff: dict[str, str], manager: dict[str, str]) -> dict[str, Any]:
+def shop(
+    api: TestClient, staff: dict[str, str], manager: dict[str, str], attach_photo: Callable
+) -> dict[str, Any]:
     """COCA: 24 in, 5 sold today -> 19 (minimum 10, in stock)
     PEPSI: 12 in, 10 sold 8 days ago -> 2 (minimum 5, low stock)
     FANTA: never stocked (out of stock); SPRITE: inactive."""
@@ -90,7 +109,15 @@ def shop(api: TestClient, staff: dict[str, str], manager: dict[str, str]) -> dic
     eight_days_ago = (date.today() - timedelta(days=8)).isoformat()
     _issue(api, staff, {ids["PEPSI"]: 10}, issue_date=eight_days_ago)
     _issue(api, staff, {ids["COCA"]: 5})
-    _issue(api, staff, {ids["COCA"]: 1}, issue_type="INTERNAL_USE", reason="Staff")  # not a sale
+    _approved_issue(  # not a sale
+        api,
+        staff,
+        manager,
+        attach_photo,
+        {ids["COCA"]: 1},
+        issue_type="INTERNAL_USE",
+        reason="Staff",
+    )
     return {**ids, "supplier": supplier["id"], "receipt": receipt, "category": category["id"]}
 
 
@@ -106,6 +133,7 @@ def test_dashboard_summary(api: TestClient, staff: dict[str, str], shop: dict[st
     assert (body["low_stock_count"], body["out_of_stock_count"]) == (1, 1)
     assert body["today_sales_quantity"] == 5  # internal use is not a sale
     assert (body["draft_receipts"], body["draft_issues"]) == (1, 0)
+    assert body["pending_approval_issues"] == 0
     assert body["counts_awaiting_adjustment"] == 0
     # Out of stock first, then low stock; inactive products never appear.
     assert [(item["sku"], item["stock_status"]) for item in body["stock_alerts"]] == [
@@ -123,7 +151,7 @@ def test_dashboard_summary(api: TestClient, staff: dict[str, str], shop: dict[st
 
 
 def test_dashboard_counts_waiting_for_adjustment(
-    api: TestClient, staff: dict[str, str], shop: dict[str, Any], attach_photo: Callable
+    api: TestClient, staff: dict[str, str], shop: dict[str, Any]
 ) -> None:
     for _ in range(2):  # COCA has 18: each count finds only 17
         count = api.post(
@@ -134,7 +162,6 @@ def test_dashboard_counts_waiting_for_adjustment(
             headers=staff,
             json={"lines": [{"product_id": shop["COCA"], "counted_quantity": 17}]},
         )
-        attach_photo(count["id"], staff)
         api.post(f"/api/v1/stock-counts/{count['id']}/complete", headers=staff)
     exact = api.post(
         "/api/v1/stock-counts", headers=staff, json={"product_ids": [shop["PEPSI"]]}

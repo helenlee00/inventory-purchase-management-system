@@ -1,11 +1,13 @@
 """Load the sample data (backend/seed/sample_data.json) into an empty database.
 
 Every document is replayed through the real services, in time order: receipts and
-issues are created and confirmed, counts are counted and submitted, adjustments are
-made from counts. A count that finds a difference gets a placeholder evidence photo
-(the file has no real photos). Stock balances, movements and audit logs therefore come
-from the same code as in production. After each step, the timestamps that step wrote
-are moved back to the time given in the file, so the history reads as it happened.
+sales are created and confirmed, other issues are created, submitted and approved or
+rejected by a manager, counts are counted and submitted, adjustments are made from
+counts. An issue that is not a sale gets a placeholder evidence photo before it is
+submitted (the file has no real photos). Stock balances, movements and audit logs
+therefore come from the same code as in production. After each step, the timestamps
+that step wrote are moved back to the time given in the file, so the history reads as
+it happened.
 
 Usage (from backend/, after `uv run alembic upgrade head`):
     uv run python -m warehouse_inventory_backend.scripts.load_sample_data [path] [--reset]
@@ -79,6 +81,9 @@ SECTIONS = (
     "stock_adjustments",
 )
 DOCUMENT_SECTIONS = ("goods_receipts", "stock_issues", "stock_counts", "stock_adjustments")
+# Statuses of an issue that is not a sale, once it was submitted to a manager.
+ISSUE_APPROVAL_STATUSES = ("PENDING_APPROVAL", "APPROVED", "REJECTED")
+DOCUMENT_TIME_FIELDS = ("created_at", "confirmed_at", "submitted_at", "approved_at", "rejected_at")
 
 Step = tuple[datetime, str | None, Callable[[], Any]]  # (when, who, service call)
 
@@ -152,7 +157,19 @@ def validate(data: dict[str, Any]) -> None:
         if row.get("supplier") not in supplier_names:
             errors.append(f"{row.get('ref')}: unknown supplier '{row.get('supplier')}'")
     for row in data["stock_issues"]:
-        check_document(row, ("DRAFT", "CONFIRMED"))
+        if row.get("issue_type") == "SALE":
+            check_document(row, ("DRAFT", "CONFIRMED"))
+            continue
+        check_document(row, ("DRAFT", *ISSUE_APPROVAL_STATUSES))
+        ref, status = row.get("ref", "?"), row.get("status")
+        if status in ISSUE_APPROVAL_STATUSES:
+            check_time(ref, "submitted_at", row.get("submitted_at"))
+        if status in ("APPROVED", "REJECTED"):
+            done = "approved" if status == "APPROVED" else "rejected"
+            check_time(ref, f"{done}_at", row.get(f"{done}_at"))
+            check_user(ref, f"{done}_by", row.get(f"{done}_by"), "MGR")
+        if status == "REJECTED" and not (row.get("rejection_reason") or "").strip():
+            errors.append(f"{ref}: rejection_reason is required for a REJECTED issue")
     for row in data["stock_counts"]:
         check_document(row, ("DRAFT", "COMPLETED"))
     completed = {row["ref"] for row in data["stock_counts"] if row.get("status") == "COMPLETED"}
@@ -300,7 +317,7 @@ class SampleDataLoader:
             datetime.fromisoformat(row[field])
             for section in DOCUMENT_SECTIONS
             for row in self.data[section]
-            for field in ("created_at", "confirmed_at")
+            for field in DOCUMENT_TIME_FIELDS
             if row.get(field)
         ]
 
@@ -372,9 +389,12 @@ class SampleDataLoader:
                 row, receipts.create_receipt, receipts.confirm_receipt, self._receipt_data(row)
             )
         for row in self.data["stock_issues"]:
-            steps += self._document(
-                row, issues.create_issue, issues.confirm_issue, self._issue_data(row)
-            )
+            if row["issue_type"] == "SALE":
+                steps += self._document(
+                    row, issues.create_issue, issues.confirm_issue, self._issue_data(row)
+                )
+            else:
+                steps += self._issue_for_approval(row)
         for row in self.data["stock_counts"]:
             steps += self._count(row)
         for row in self.data["stock_adjustments"]:
@@ -436,7 +456,6 @@ class SampleDataLoader:
             ),
         ]
         if row["status"] == "COMPLETED":
-            steps.append((moment, user, lambda: self._attach_evidence(row, user)))
             steps.append(
                 (
                     moment,
@@ -448,18 +467,65 @@ class SampleDataLoader:
             )
         return steps
 
-    def _attach_evidence(self, row: dict[str, Any], user: str) -> None:
-        """A count that finds a difference needs a photo before it is submitted."""
-        count_id = self.document_ids[row["ref"]]
-        if any(line.variance for line in counts.get_count(self.db, count_id).lines):
-            counts.add_attachment(
-                self.db,
-                count_id,
-                placeholder_png(),
-                f"{row['ref']}-sample.png",
-                PLACEHOLDER_CAPTION,
-                self.user_ids[user],
+    def _issue_for_approval(self, row: dict[str, Any]) -> list[Step]:
+        """Not a sale: create it, add a photo and submit it, then a manager approves or
+        rejects it."""
+        user = row["created_by"]
+        steps: list[Step] = [
+            (
+                datetime.fromisoformat(row["created_at"]),
+                user,
+                lambda: self._create(row, issues.create_issue, self._issue_data(row)),
+            ),
+        ]
+        if row["status"] in ISSUE_APPROVAL_STATUSES:
+            steps.append(
+                (
+                    datetime.fromisoformat(row["submitted_at"]),
+                    user,
+                    lambda: self._submit_issue(self.document_ids[row["ref"]], user),
+                )
             )
+        if row["status"] == "APPROVED":
+            manager = row["approved_by"]
+            steps.append(
+                (
+                    datetime.fromisoformat(row["approved_at"]),
+                    manager,
+                    lambda: issues.approve_issue(
+                        self.db, self.document_ids[row["ref"]], self.user_ids[manager]
+                    ),
+                )
+            )
+        if row["status"] == "REJECTED":
+            manager = row["rejected_by"]
+            steps.append(
+                (
+                    datetime.fromisoformat(row["rejected_at"]),
+                    manager,
+                    lambda: issues.reject_issue(
+                        self.db,
+                        self.document_ids[row["ref"]],
+                        row["rejection_reason"].strip(),
+                        self.user_ids[manager],
+                    ),
+                )
+            )
+        return steps
+
+    def _submit_issue(self, issue_id: int, username: str) -> StockIssue:
+        """A photo is required before an issue that is not a sale is submitted."""
+        issue = issues.get_issue(self.db, issue_id)
+        if not issue.attachments:
+            issues.add_attachment(
+                self.db,
+                issue_id,
+                placeholder_png(),
+                f"{issue.code}-sample.png",
+                PLACEHOLDER_CAPTION,
+                self.user_ids[username],
+            )
+        return issues.submit_issue(self.db, issue_id)
 
     def _receipt_data(self, row: dict[str, Any]) -> GoodsReceiptCreate:
         return GoodsReceiptCreate(

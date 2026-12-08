@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { ImageOff, Loader2, Trash2, X } from "lucide-react";
-import { getCountAttachmentBlob } from "../../services/operationsApi";
+import { getIssueAttachmentBlob } from "../../services/operationsApi";
 
 const formatSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /** Load a stored photo with the user's token and give back a temporary URL for <img>. */
-function usePhotoUrl(countId, photoId) {
+function usePhotoUrl(issueId, photoId) {
   const [state, setState] = useState({ url: null, failed: false });
   useEffect(() => {
     let alive = true;
     let objectUrl = null;
-    getCountAttachmentBlob(countId, photoId)
+    getIssueAttachmentBlob(issueId, photoId)
       .then((blob) => {
         if (!alive) return;
         objectUrl = URL.createObjectURL(blob);
@@ -21,7 +21,7 @@ function usePhotoUrl(countId, photoId) {
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [countId, photoId]);
+  }, [issueId, photoId]);
   return state;
 }
 
@@ -36,8 +36,8 @@ function PhotoTile({ url, failed, label, detail, badge, onOpen, onRemove }) {
   </figure>;
 }
 
-function StoredPhoto({ countId, photo, onOpen, onRemove }) {
-  const { url, failed } = usePhotoUrl(countId, photo.id);
+function StoredPhoto({ issueId, photo, onOpen, onRemove }) {
+  const { url, failed } = usePhotoUrl(issueId, photo.id);
   const detail = `${photo.file_name} · ${formatSize(photo.size_bytes)} · uploaded by ${photo.uploaded_by_name} · ${new Date(photo.created_at).toLocaleString()}`;
   return <PhotoTile url={url} failed={failed} label={photo.caption || photo.file_name} detail={detail} onOpen={onOpen} onRemove={onRemove && (() => onRemove(photo))} />;
 }
@@ -56,18 +56,18 @@ function PhotoViewer({ url, label, onClose }) {
 }
 
 /**
- * Evidence photos of one stock count.
+ * Evidence photos of one stock issue.
  * - photos: stored photos (from the API). onRemove(photo) shows a delete button.
  * - queued: files picked but not uploaded yet ({ key, file, caption, url }). onRemoveQueued(item).
  */
-export default function EvidencePhotos({ countId, photos = [], queued = [], onRemove, onRemoveQueued, emptyText = "No photos attached." }) {
+export default function EvidencePhotos({ issueId, photos = [], queued = [], onRemove, onRemoveQueued, emptyText = "No photos attached." }) {
   const [viewing, setViewing] = useState(null);
   const open = (url, label) => setViewing({ url, label });
   if (!photos.length && !queued.length) return <p className="text-sm text-slate-500 dark:text-slate-400">{emptyText}</p>;
   return <>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
-      {photos.map((photo) => <StoredPhoto key={photo.id} countId={countId} photo={photo} onOpen={open} onRemove={onRemove} />)}
-      {queued.map((item) => <PhotoTile key={item.key} url={item.url} label={item.caption || item.file.name} detail={`${item.file.name} · ${formatSize(item.file.size)} · uploaded when the count is saved`} badge="Not uploaded" onOpen={open} onRemove={onRemoveQueued && (() => onRemoveQueued(item))} />)}
+      {photos.map((photo) => <StoredPhoto key={photo.id} issueId={issueId} photo={photo} onOpen={open} onRemove={onRemove} />)}
+      {queued.map((item) => <PhotoTile key={item.key} url={item.url} label={item.caption || item.file.name} detail={`${item.file.name} · ${formatSize(item.file.size)} · uploaded when the issue is saved`} badge="Not uploaded" onOpen={open} onRemove={onRemoveQueued && (() => onRemoveQueued(item))} />)}
     </div>
     {viewing && <PhotoViewer url={viewing.url} label={viewing.label} onClose={() => setViewing(null)} />}
   </>;

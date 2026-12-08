@@ -171,6 +171,7 @@ def test_stock_issue_logs_carry_the_reason(
     manager: dict[str, str],
     staff: dict[str, str],
     coca: dict[str, Any],
+    attach_photo: Callable,
 ) -> None:
     _receive(api, staff, manager, coca["id"])
     issue = api.post(
@@ -182,15 +183,21 @@ def test_stock_issue_logs_carry_the_reason(
             "lines": [{"product_id": coca["id"], "quantity": 4}],
         },
     ).json()
-    api.post(f"/api/v1/stock-issues/{issue['id']}/confirm", headers=staff)
+    attach_photo(issue["id"], staff)  # required before it is submitted
+    api.post(f"/api/v1/stock-issues/{issue['id']}/submit", headers=staff)
+    api.post(f"/api/v1/stock-issues/{issue['id']}/approve", headers=manager)
 
     logs = _logs(api, admin, entity_type="STOCK_ISSUE")
 
     assert [(log["action"], log["reason"]) for log in logs] == [
-        ("CONFIRM", "Dented cans"),
+        ("APPROVE", "Dented cans"),
+        ("SUBMIT", "Dented cans"),
+        ("UPDATE", "Dented cans"),
         ("CREATE", "Dented cans"),
     ]
     assert logs[0]["changes"]["stock.COCA"] == {"old": 24, "new": 20}
+    assert logs[0]["changes"]["status"] == {"old": "PENDING_APPROVAL", "new": "APPROVED"}
+    assert logs[0]["actor_id"] != logs[1]["actor_id"]  # approved by the manager
 
 
 def test_failed_action_leaves_no_log(

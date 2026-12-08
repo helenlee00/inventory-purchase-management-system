@@ -21,6 +21,7 @@ class DashboardSummary(BaseModel):
     today_sales_quantity: Annotated[Decimal, JsonNumber]  # confirmed SALE issues of today
     draft_receipts: int
     draft_issues: int
+    pending_approval_issues: int  # not sales, waiting for a manager
     counts_awaiting_adjustment: int  # completed counts with differences, not adjusted yet
     stock_alerts: list[InventoryItemRead]  # out of stock first, then low stock (max 10)
     recent_receipts: list[GoodsReceiptRead]  # last 5 confirmed

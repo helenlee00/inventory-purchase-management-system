@@ -1,5 +1,9 @@
-import { useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, Plus, Trash2, X } from "lucide-react";
+import EvidencePhotos from "./EvidencePhotos";
+import PhotoPicker from "./PhotoPicker";
+import { checkPhotoFiles, MAX_PHOTOS, PHOTO_REQUIRED_TYPES } from "./photoLimits";
+import { uploadIssueAttachment } from "../../services/operationsApi";
 
 export default function StockIssueModal({ products, warehouses, inventory, onClose, onSave }) {
   const [form, setForm] = useState(() => ({
@@ -11,6 +15,34 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
     items: [{ productId: "", quantity: "" }],
   }));
   const [error, setError] = useState("");
+  // Photos are kept here and uploaded once the draft exists. If saving fails half way,
+  // the draft that was created is kept so a retry continues it instead of adding another.
+  const [queued, setQueued] = useState([]);
+  const [created, setCreated] = useState(null);
+  const queuedRef = useRef(queued);
+  useEffect(() => { queuedRef.current = queued; }, [queued]);
+  useEffect(() => () => queuedRef.current.forEach((item) => URL.revokeObjectURL(item.url)), []);
+  const photoRequired = PHOTO_REQUIRED_TYPES.includes(form.type);
+
+  const addPhotos = (files, caption) => {
+    const problem = checkPhotoFiles(files, queued.length);
+    if (problem) return setError(problem);
+    setError("");
+    setQueued((current) => [...current, ...files.map((file, index) => ({ key: `${Date.now()}-${index}-${file.name}`, file, caption, url: URL.createObjectURL(file) }))]);
+  };
+
+  const removeQueued = (item) => {
+    URL.revokeObjectURL(item.url);
+    setQueued((current) => current.filter((other) => other.key !== item.key));
+  };
+
+  // Called by the page once the draft exists.
+  const uploadQueued = async (issueId) => {
+    for (const item of queued) {
+      await uploadIssueAttachment(issueId, item.file, item.caption);
+      removeQueued(item);
+    }
+  };
 
   const available = (productId) => inventory
     .filter((balance) => Number(balance.productId) === Number(productId) && balance.warehouseId === form.warehouseId)
@@ -45,7 +77,10 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
       reason: form.reason.trim(),
       note: form.note.trim(),
       items,
+      existing: created,
+      uploadPhotos: uploadQueued,
     });
+    if (result?.issue) setCreated(result.issue);
     if (result?.error) setError(result.error);
   };
 
@@ -54,7 +89,7 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-xl dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800"><div><h2 className="text-lg font-bold text-slate-800 dark:text-white">Create Stock Issue</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Drafts do not change inventory. Stock changes when confirmed.</p></div><button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={20} /></button></div>
+        <div className="flex items-center justify-between border-b border-slate-100 p-5 dark:border-slate-800"><div><h2 className="text-lg font-bold text-slate-800 dark:text-white">{created ? `Stock Issue ${created.code}` : "Create Stock Issue"}</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Drafts do not change inventory. Stock changes when confirmed.</p></div><button onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><X size={20} /></button></div>
         <form onSubmit={submit} className="space-y-5 p-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Warehouse *<select required value={form.warehouseId} onChange={(event) => setForm({ ...form, warehouseId: event.target.value })} className={`${inputClass} mt-1.5`}><option value="">Select warehouse</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
@@ -71,6 +106,11 @@ export default function StockIssueModal({ products, warehouses, inventory, onClo
               <button type="button" disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, itemIndex) => itemIndex !== index) })} aria-label="Remove line" className="rounded-lg p-2.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"><Trash2 size={17} /></button>
             </div>)}
           </div>
+          <section className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-white"><Camera size={16} />Evidence Photos{photoRequired ? " *" : ""} ({queued.length})</h3><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{photoRequired ? "Damaged / expired goods need at least one photo before the issue can be confirmed." : "Optional."} PNG, JPEG or WebP, up to 5 MB each, at most {MAX_PHOTOS}.</p></div>
+              <PhotoPicker full={queued.length >= MAX_PHOTOS} onPick={addPhotos} /></div>
+            <EvidencePhotos queued={queued} onRemoveQueued={removeQueued} emptyText="No photos yet." />
+          </section>
           <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Notes<textarea rows={2} maxLength={500} value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} className={`${inputClass} mt-1.5`} /></label>
           {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4 dark:border-slate-800"><button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-300">Cancel</button><button className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">Save Draft</button></div>
