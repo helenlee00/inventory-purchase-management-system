@@ -16,6 +16,9 @@ class AuditAction(StrEnum):
     ACTIVATE = "ACTIVATE"
     DEACTIVATE = "DEACTIVATE"
     CONFIRM = "CONFIRM"
+    SUBMIT = "SUBMIT"  # sent for approval
+    APPROVE = "APPROVE"
+    REJECT = "REJECT"
     CANCEL = "CANCEL"
     COMPLETE = "COMPLETE"
     RESET_PASSWORD = "RESET_PASSWORD"

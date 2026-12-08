@@ -76,6 +76,9 @@ def get_summary(db: Session) -> dict[str, Any]:
         "today_sales_quantity": Decimal(today_sales),
         "draft_receipts": _count(db, GoodsReceipt, GoodsReceipt.status == ReceiptStatus.DRAFT),
         "draft_issues": _count(db, StockIssue, StockIssue.status == IssueStatus.DRAFT),
+        "pending_approval_issues": _count(
+            db, StockIssue, StockIssue.status == IssueStatus.PENDING_APPROVAL
+        ),
         "counts_awaiting_adjustment": _count(
             db,
             StockCount,

@@ -20,7 +20,7 @@ from warehouse_inventory_backend.modules.warehouses.models import (  # noqa: E40
     Warehouse,
 )
 
-# A real 1x1 PNG, used as the evidence photo of stock counts.
+# A real 1x1 PNG, used as the evidence photo of stock issues.
 TINY_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 )
@@ -28,7 +28,13 @@ TINY_PNG = base64.b64decode(
 # Same roles and permissions as the seed migration.
 ROLE_PERMISSIONS = {
     "WH": ["INVENTORY_VIEW", "GOODS_RECEIPT_MANAGE", "STOCK_ISSUE_MANAGE", "STOCK_COUNT_MANAGE"],
-    "MGR": ["INVENTORY_VIEW", "MASTER_DATA_MANAGE", "STOCK_ADJUST", "REPORT_VIEW"],
+    "MGR": [
+        "INVENTORY_VIEW",
+        "MASTER_DATA_MANAGE",
+        "STOCK_ADJUST",
+        "REPORT_VIEW",
+        "STOCK_ISSUE_APPROVE",
+    ],
     "ADM": ["USER_MANAGE", "AUDIT_LOG_VIEW"],
 }
 
@@ -121,13 +127,13 @@ def login(api: TestClient) -> Callable[[str, str], dict[str, str]]:
 
 @pytest.fixture
 def attach_photo(api: TestClient) -> Callable[..., dict]:
-    """Attach an evidence photo to a draft stock count; returns the attachment."""
+    """Attach an evidence photo to a draft stock issue; returns the attachment."""
 
     def _attach(
-        count_id: int, headers: dict[str, str], data: bytes = TINY_PNG, name: str = "shelf.png"
+        issue_id: int, headers: dict[str, str], data: bytes = TINY_PNG, name: str = "goods.png"
     ) -> dict:
         response = api.post(
-            f"/api/v1/stock-counts/{count_id}/attachments",
+            f"/api/v1/stock-issues/{issue_id}/attachments",
             headers=headers,
             files={"file": (name, data, "image/png")},
         )

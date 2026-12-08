@@ -214,7 +214,7 @@
     {"ref": "ISS-011", "issue_type": "SALE", "issue_date": "2026-11-13", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_binh", "created_at": "2026-11-13T08:42:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-13T08:45:00+07:00", "lines": [
         {"sku": "CMP-002", "quantity": 1, "selling_price": 18730000}
       ]},
-    {"ref": "ISS-012", "issue_type": "DAMAGED_EXPIRED", "issue_date": "2026-11-14", "status": "CONFIRMED", "reason": "Screen cracked during handling in warehouse", "note": null, "created_by": "wh_binh", "created_at": "2026-11-14T08:12:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-14T08:15:00+07:00", "lines": [
+    {"ref": "ISS-012", "issue_type": "DAMAGED_EXPIRED", "issue_date": "2026-11-14", "status": "APPROVED", "reason": "Screen cracked during handling in warehouse", "note": null, "created_by": "wh_binh", "created_at": "2026-11-14T08:12:00+07:00", "submitted_at": "2026-11-14T08:15:00+07:00", "approved_by": "manager01", "approved_at": "2026-11-14T08:45:00+07:00", "lines": [
         {"sku": "TVA-002", "quantity": 1, "selling_price": null}
       ]},
     {"ref": "ISS-013", "issue_type": "SALE", "issue_date": "2026-11-14", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_an", "created_at": "2026-11-14T08:38:00+07:00", "confirmed_by": "wh_an", "confirmed_at": "2026-11-14T08:41:00+07:00", "lines": [
@@ -227,7 +227,7 @@
         {"sku": "ELC-001", "quantity": 31, "selling_price": 625000},
         {"sku": "LGT-002", "quantity": 8, "selling_price": 325000}
       ]},
-    {"ref": "ISS-015", "issue_type": "DAMAGED_EXPIRED", "issue_date": "2026-11-16", "status": "CONFIRMED", "reason": "Swollen batteries found during inspection, scrapped", "note": null, "created_by": "wh_binh", "created_at": "2026-11-16T08:27:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-16T08:30:00+07:00", "lines": [
+    {"ref": "ISS-015", "issue_type": "DAMAGED_EXPIRED", "issue_date": "2026-11-16", "status": "APPROVED", "reason": "Swollen batteries found during inspection, scrapped", "note": null, "created_by": "wh_binh", "created_at": "2026-11-16T08:27:00+07:00", "submitted_at": "2026-11-16T08:30:00+07:00", "approved_by": "manager01", "approved_at": "2026-11-16T09:00:00+07:00", "lines": [
         {"sku": "ELC-004", "quantity": 3, "selling_price": null}
       ]},
     {"ref": "ISS-016", "issue_type": "SALE", "issue_date": "2026-11-16", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_an", "created_at": "2026-11-16T09:03:00+07:00", "confirmed_by": "wh_an", "confirmed_at": "2026-11-16T09:06:00+07:00", "lines": [
@@ -248,7 +248,7 @@
     {"ref": "ISS-020", "issue_type": "SALE", "issue_date": "2026-11-18", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_binh", "created_at": "2026-11-18T08:46:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-18T08:49:00+07:00", "lines": [
         {"sku": "ELC-003", "quantity": 8, "selling_price": 1480000}
       ]},
-    {"ref": "ISS-021", "issue_type": "INTERNAL_USE", "issue_date": "2026-11-19", "status": "CONFIRMED", "reason": "Used as showroom display unit", "note": null, "created_by": "wh_an", "created_at": "2026-11-19T08:38:00+07:00", "confirmed_by": "wh_an", "confirmed_at": "2026-11-19T08:41:00+07:00", "lines": [
+    {"ref": "ISS-021", "issue_type": "INTERNAL_USE", "issue_date": "2026-11-19", "status": "APPROVED", "reason": "Used as showroom display unit", "note": null, "created_by": "wh_an", "created_at": "2026-11-19T08:38:00+07:00", "submitted_at": "2026-11-19T08:41:00+07:00", "approved_by": "manager01", "approved_at": "2026-11-19T09:11:00+07:00", "lines": [
         {"sku": "TVA-001", "quantity": 1, "selling_price": null}
       ]},
     {"ref": "ISS-022", "issue_type": "SALE", "issue_date": "2026-11-19", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_binh", "created_at": "2026-11-19T09:07:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-19T09:10:00+07:00", "lines": [
@@ -286,7 +286,7 @@
     {"ref": "ISS-031", "issue_type": "SALE", "issue_date": "2026-11-24", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_binh", "created_at": "2026-11-24T08:36:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-24T08:39:00+07:00", "lines": [
         {"sku": "CMP-004", "quantity": 1, "selling_price": 3480000}
       ]},
-    {"ref": "ISS-032", "issue_type": "OTHER", "issue_date": "2026-11-24", "status": "CONFIRMED", "reason": "Replacement unit issued under warranty claim", "note": null, "created_by": "wh_binh", "created_at": "2026-11-24T08:54:00+07:00", "confirmed_by": "wh_binh", "confirmed_at": "2026-11-24T08:57:00+07:00", "lines": [
+    {"ref": "ISS-032", "issue_type": "OTHER", "issue_date": "2026-11-24", "status": "APPROVED", "reason": "Replacement unit issued under warranty claim", "note": null, "created_by": "wh_binh", "created_at": "2026-11-24T08:54:00+07:00", "submitted_at": "2026-11-24T08:57:00+07:00", "approved_by": "manager01", "approved_at": "2026-11-24T09:27:00+07:00", "lines": [
         {"sku": "KIT-003", "quantity": 1, "selling_price": null}
       ]},
     {"ref": "ISS-033", "issue_type": "SALE", "issue_date": "2026-11-24", "status": "CONFIRMED", "reason": null, "note": "Sale recorded", "created_by": "wh_an", "created_at": "2026-11-24T09:15:00+07:00", "confirmed_by": "wh_an", "confirmed_at": "2026-11-24T09:18:00+07:00", "lines": [

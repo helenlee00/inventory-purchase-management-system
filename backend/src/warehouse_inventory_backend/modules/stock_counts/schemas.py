@@ -60,22 +60,6 @@ class CountLineRead(BaseModel):
     variance: Number | None
 
 
-class AttachmentRead(BaseModel):
-    """A photo attached to a count. The image itself:
-    GET /stock-counts/{count_id}/attachments/{id}."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    file_name: str
-    content_type: str
-    size_bytes: int
-    caption: str | None
-    uploaded_by: int
-    uploaded_by_name: str
-    created_at: datetime
-
-
 class StockCountRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,4 +79,3 @@ class StockCountRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     lines: list[CountLineRead]
-    attachments: list[AttachmentRead]

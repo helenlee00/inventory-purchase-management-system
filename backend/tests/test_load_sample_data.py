@@ -17,7 +17,11 @@ from warehouse_inventory_backend.modules.goods_receipts.models import GoodsRecei
 from warehouse_inventory_backend.modules.inventory.models import InventoryBalance, StockMovement
 from warehouse_inventory_backend.modules.products.models import Product
 from warehouse_inventory_backend.modules.stock_adjustments.models import StockAdjustment
-from warehouse_inventory_backend.modules.stock_counts.models import StockCount, StockCountAttachment
+from warehouse_inventory_backend.modules.stock_counts.models import StockCount
+from warehouse_inventory_backend.modules.stock_issues.models import (
+    StockIssue,
+    StockIssueAttachment,
+)
 from warehouse_inventory_backend.modules.users.models import User
 from warehouse_inventory_backend.scripts import load_sample_data as loader_module
 from warehouse_inventory_backend.scripts.load_sample_data import (
@@ -35,16 +39,20 @@ def sample() -> dict[str, Any]:
     return json.loads(SAMPLE_FILE.read_text(encoding="utf-8"))
 
 
+def _row(data: dict[str, Any], ref: str) -> dict[str, Any]:
+    return next(row for row in data["stock_issues"] if row["ref"] == ref)
+
+
 def expected_stock(data: dict[str, Any]) -> dict[str, Decimal]:
     """Stock per SKU computed by hand from the file: confirmed receipts minus confirmed
-    issues, plus the count variances the adjustment books."""
+    sales and approved issues, plus the count variances the adjustment books."""
     stock: dict[str, Decimal] = defaultdict(Decimal)
     for row in data["goods_receipts"]:
         if row["status"] == "CONFIRMED":
             for line in row["lines"]:
                 stock[line["sku"]] += Decimal(str(line["quantity"]))
     for row in data["stock_issues"]:
-        if row["status"] == "CONFIRMED":
+        if row["status"] in ("CONFIRMED", "APPROVED"):
             for line in row["lines"]:
                 stock[line["sku"]] -= Decimal(str(line["quantity"]))
     return stock
@@ -78,13 +86,28 @@ def test_loads_the_sample_file(session_factory: sessionmaker[Session], sample: d
             "KIT-004": Decimal(1),
             "HOM-003": Decimal(-1),
         }
-        # Only SC-001 found differences, so only it has the placeholder photo.
-        photo = db.scalar(select(StockCountAttachment))
-        assert db.scalar(select(func.count()).select_from(StockCountAttachment)) == 1
-        assert photo.count_id == adjustment.count_id
-        assert photo.caption == PLACEHOLDER_CAPTION
-        assert photo.content_type == "image/png"
-        assert photo.created_at.year == 2026 and photo.created_at.month < 12
+        # The issues that are not sales (ISS-012, ISS-015, ISS-021, ISS-032) have the
+        # placeholder photo and were approved by the manager.
+        photos = db.scalars(select(StockIssueAttachment).order_by(StockIssueAttachment.id)).all()
+        issue_types = db.scalars(
+            select(StockIssue.issue_type)
+            .join(StockIssueAttachment, StockIssueAttachment.issue_id == StockIssue.id)
+            .order_by(StockIssueAttachment.id)
+        ).all()
+        assert issue_types == ["DAMAGED_EXPIRED", "DAMAGED_EXPIRED", "INTERNAL_USE", "OTHER"]
+        approved = db.scalars(select(StockIssue).where(StockIssue.status == "APPROVED")).all()
+        assert [issue.code for issue in approved] == [
+            loader.codes[ref] for ref in ("ISS-012", "ISS-015", "ISS-021", "ISS-032")
+        ]
+        assert {issue.approver.username for issue in approved} == {"manager01"}
+        assert approved[0].submitted_at.strftime("%Y-%m-%d %H:%M") == "2026-11-14 08:15"
+        assert approved[0].approved_at.strftime("%Y-%m-%d %H:%M") == "2026-11-14 08:45"
+        assert all(issue.confirmed_by is None for issue in approved)
+        assert {photo.caption for photo in photos} == {PLACEHOLDER_CAPTION}
+        assert {photo.content_type for photo in photos} == {"image/png"}
+        assert all(
+            photo.created_at.year == 2026 and photo.created_at.month < 12 for photo in photos
+        )
         statuses = dict(db.execute(select(StockCount.id, StockCount.status)).all())
         assert statuses == {1: "COMPLETED", 2: "DRAFT"}
         assert (
@@ -140,6 +163,14 @@ def test_refuses_a_database_that_already_has_data(
         (lambda d: d["stock_adjustments"][0].update(count_ref="SC-002"), "COMPLETED"),
         (lambda d: d["goods_receipts"][0].update(created_at="2026-11-02 08:34"), "time zone"),
         (lambda d: d.pop("products"), "Missing sections: products"),
+        (lambda d: _row(d, "ISS-012").update(approved_by="wh_an"), "must be a MGR user"),
+        (lambda d: _row(d, "ISS-012").update(status="CONFIRMED"), "DRAFT, PENDING_APPROVAL"),
+        (
+            lambda d: _row(d, "ISS-012").update(
+                status="REJECTED", rejected_by="manager01", rejected_at="2026-11-14T09:00:00+07:00"
+            ),
+            "rejection_reason is required",
+        ),
     ],
 )
 def test_rejects_an_invalid_file_before_writing(
