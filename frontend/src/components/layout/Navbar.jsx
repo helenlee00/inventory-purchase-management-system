@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import GlobalSearch from "./GlobalSearch";
+import ResetRequestsBell from "./ResetRequestsBell";
 import { getApiErrorMessage } from "../../services/api";
 import { listLowStockAlerts } from "../../services/stockAlertsApi";
 
@@ -23,6 +24,7 @@ function Navbar({ onToggleSidebar, darkMode, onToggleTheme }) {
   const [alertsLoading, setAlertsLoading] = useState(false);
   const [alertsError, setAlertsError] = useState("");
   const isManager = currentUser?.role === "MGR";
+  const canManageUsers = currentUser?.permissions?.includes("USER_MANAGE");
 
   const refreshAlerts = useCallback(async () => {
     try {
@@ -93,6 +95,7 @@ function Navbar({ onToggleSidebar, darkMode, onToggleTheme }) {
         <button onClick={onToggleTheme} title="Toggle theme" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
           {darkMode ? <Sun size={20} /> : <Moon size={20} />}
         </button>
+        {canManageUsers && <ResetRequestsBell />}
         {isManager && <div className="relative">
           <button
             onClick={() => {
