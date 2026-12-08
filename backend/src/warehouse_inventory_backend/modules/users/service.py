@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -10,6 +12,10 @@ from warehouse_inventory_backend.common.schemas import PageParams, SortOrder
 from warehouse_inventory_backend.core.security import hash_password
 from warehouse_inventory_backend.modules.audit_logs.models import AuditAction
 from warehouse_inventory_backend.modules.audit_logs.service import record_audit
+from warehouse_inventory_backend.modules.password_resets.models import (
+    PasswordResetRequest,
+    ResetRequestStatus,
+)
 from warehouse_inventory_backend.modules.users.models import Role, User, UserStatus
 from warehouse_inventory_backend.modules.users.schemas import (
     UserCreate,
@@ -103,8 +109,21 @@ def update_user(db: Session, user_id: int, data: UserUpdate, actor: User) -> Use
 
 
 def reset_password(db: Session, user_id: int, temporary_password: str) -> None:
+    """Set a temporary password; the user must change it at the next login. A
+    'forgot password' request of this user that is still waiting is now handled."""
     user = get_user(db, user_id)
     user.password_hash = hash_password(temporary_password)
     user.must_change_password = True
     record_audit(db, AuditAction.RESET_PASSWORD, user)
+    waiting = db.scalars(
+        select(PasswordResetRequest).where(
+            PasswordResetRequest.user_id == user.id,
+            PasswordResetRequest.status == ResetRequestStatus.PENDING,
+        )
+    )
+    for request in waiting:
+        request.status = ResetRequestStatus.RESOLVED
+        request.resolved_by = db.info.get("actor_id")
+        request.resolved_at = datetime.now(UTC)
+        record_audit(db, AuditAction.COMPLETE, request)
     db.commit()
