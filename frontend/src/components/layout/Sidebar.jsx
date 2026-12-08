@@ -61,7 +61,10 @@ function Sidebar({ collapsed, onToggle }) {
         ]
       : []),
 
-    ...(can("STOCK_ISSUE_MANAGE")
+    // Managers need to open Stock Issues to review submissions even though they
+    // cannot create issues themselves. The page still gates create/approval
+    // actions by their specific permissions.
+    ...(can("INVENTORY_VIEW")
       ? [{ label: "Stock Issues", path: "/stock-issues", icon: ArrowDownToLine }]
       : []),
 

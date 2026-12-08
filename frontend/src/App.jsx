@@ -99,9 +99,7 @@ function App() {
 
               {/* Stock Issue Management */}
               <Route
-                element={
-                  <ProtectedRoute requiredPermission="STOCK_ISSUE_MANAGE" />
-                }
+                element={<ProtectedRoute requiredPermission="INVENTORY_VIEW" />}
               >
                 <Route
                   path="/stock-issues"

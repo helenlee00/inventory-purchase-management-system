@@ -16,6 +16,9 @@ export const listStockIssues = (params) => getAll("/stock-issues", params);
 export const createStockIssue = (data) => api.post("/stock-issues", data).then((r) => r.data);
 export const updateStockIssue = (id, data) => api.patch(`/stock-issues/${id}`, data).then((r) => r.data);
 export const confirmStockIssue = (id) => api.post(`/stock-issues/${id}/confirm`).then((r) => r.data);
+export const submitStockIssue = (id) => api.post(`/stock-issues/${id}/submit`).then((r) => r.data);
+export const approveStockIssue = (id) => api.post(`/stock-issues/${id}/approve`).then((r) => r.data);
+export const rejectStockIssue = (id, reason) => api.post(`/stock-issues/${id}/reject`, { reason }).then((r) => r.data);
 export const cancelStockIssue = (id) => api.post(`/stock-issues/${id}/cancel`).then((r) => r.data);
 // Evidence photos. The default JSON header would turn FormData into JSON: ask for
 // multipart and axios lets the browser add the boundary.

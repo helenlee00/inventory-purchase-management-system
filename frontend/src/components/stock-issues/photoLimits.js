@@ -2,8 +2,8 @@
 export const PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const MAX_PHOTOS = 10;
-// Issue types that need at least one photo before they can be confirmed.
-export const PHOTO_REQUIRED_TYPES = ["DAMAGED_EXPIRED"];
+// Every non-sale issue needs evidence before it can be submitted for approval.
+export const PHOTO_REQUIRED_TYPES = ["DAMAGED_EXPIRED", "INTERNAL_USE", "OTHER"];
 
 /** The first problem with the picked files, or "" when they can be uploaded. */
 export function checkPhotoFiles(files, alreadyAttached) {
@@ -15,5 +15,5 @@ export function checkPhotoFiles(files, alreadyAttached) {
   return "";
 }
 
-/** A draft of damaged/expired goods without a photo cannot be confirmed yet. */
+/** A non-sale draft without a photo cannot be submitted for approval yet. */
 export const needsPhoto = (issue) => issue.status === "DRAFT" && PHOTO_REQUIRED_TYPES.includes(issue.issue_type) && !issue.attachments?.length;
